@@ -38,9 +38,8 @@ def test_archive_pages_and_search_only_concluded_cycles(
     expect(cards.get_by_role("button", name="Apri", exact=False)).to_have_count(20)
     expect(cards.get_by_role("button", name="Apri Archivio attiva", exact=False)).to_have_count(0)
     expect(cards.get_by_text("Batteria", exact=False)).to_have_count(0)
-    expect(cards.get_by_role("button", name="Apri Archivio 20", exact=False)).to_contain_text(
-        "Termine"
-    )
+    newest = cards.get_by_role("button", name="Apri Archivio 20", exact=False)
+    expect(newest.locator("time[datetime]")).to_have_count(2)
     if directory := os.environ.get("HACKBREW_SCREENSHOT_DIR"):
         path = Path(directory)
         path.mkdir(parents=True, exist_ok=True)
@@ -56,15 +55,15 @@ def test_archive_pages_and_search_only_concluded_cycles(
     page.get_by_role("button", name="Cerca fermentazioni", exact=True).click()
     expect(cards.get_by_role("button", name="Apri", exact=False)).to_have_count(1)
     oldest.click()
-    expect(page.get_by_role("heading", name="Storico: Archivio 00", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Archivio 00", level=1, exact=True)).to_be_visible()
     expect(page.get_by_label("Cerca per nome", exact=True)).to_have_count(0)
     page.reload()
-    expect(page.get_by_role("heading", name="Storico: Archivio 00", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Archivio 00", level=1, exact=True)).to_be_visible()
     page.go_back()
     expect(page.get_by_label("Cerca per nome", exact=True)).to_have_value("Archivio 00")
     expect(cards.get_by_role("button", name="Apri", exact=False)).to_have_count(1)
     page.go_forward()
-    expect(page.get_by_role("heading", name="Storico: Archivio 00", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Archivio 00", level=1, exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
@@ -91,7 +90,7 @@ def test_detail_tabs_preserve_period_and_manage_real_thermal_settings(
             assert summary["x"] > chart["x"] + chart["width"]
             assert chart["width"] > summary["width"] * 2
         else:
-            assert summary["y"] > chart["y"] + chart["height"]
+            assert chart["y"] > summary["y"] + summary["height"]
         if directory := os.environ.get("HACKBREW_SCREENSHOT_DIR"):
             path = Path(directory)
             path.mkdir(parents=True, exist_ok=True)
@@ -169,8 +168,9 @@ def test_manual_end_requires_confirmation_and_keeps_unreachable_device_reserved(
         expect(end).to_be_focused()
         end.click()
         confirmation.get_by_role("button", name="Conferma termine", exact=True).click()
+        expect(page.get_by_role("link", name="Torna all’archivio", exact=True)).to_be_visible()
         expect(
-            page.get_by_role("heading", name="Storico: IPA riscaldata", exact=True)
+            page.get_by_role("heading", name="IPA riscaldata", level=1, exact=True)
         ).to_be_visible()
         regulation = page.get_by_role("region", name="Regolazione IPA riscaldata", exact=True)
         expect(regulation).to_contain_text("Spegnimento in attesa di conferma")
@@ -204,7 +204,7 @@ def test_missing_fermentation_has_a_distinct_message_and_a_useful_exit(
         page.get_by_role("heading", name="Fermentazione non trovata", exact=True)
     ).to_be_visible()
     expect(page.get_by_role("tablist")).to_have_count(0)
-    page.get_by_role("link", name="← Home", exact=True).click()
+    page.get_by_role("link", name="Tutte le fermentazioni attive", exact=True).click()
     expect(page.get_by_role("heading", name="Inizia dalla prima fermentazione.")).to_be_visible()
 
 

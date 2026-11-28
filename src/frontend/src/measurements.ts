@@ -27,7 +27,7 @@ export const measurements: Measurement[] = [
     label: 'Temperatura °C',
     unit: '°C',
     scale: 'temperature',
-    color: '#bc4434',
+    color: '#c36d24',
     dash: [],
     marker: 'circle',
   },
@@ -36,7 +36,7 @@ export const measurements: Measurement[] = [
     label: 'Densità SG',
     unit: 'SG',
     scale: 'density',
-    color: '#1b6047',
+    color: '#178780',
     dash: [8, 3],
     marker: 'rect',
   },
@@ -93,7 +93,7 @@ export const measurementScales: Array<{
   position: 'left' | 'right'
 }> = [
   { id: 'temperature', label: 'Temperatura · °C', position: 'left' },
-  { id: 'density', label: 'Densità · SG', position: 'left' },
+  { id: 'density', label: 'Densità · SG', position: 'right' },
   { id: 'battery', label: 'Batteria · %', position: 'right' },
   { id: 'velocity', label: 'Velocità · punti SG/giorno', position: 'right' },
   {

@@ -1,5 +1,6 @@
 """Raw readings are an explicit, independent view of the public history."""
 
+import csv
 import os
 import time
 from contextlib import suppress
@@ -28,7 +29,7 @@ def test_raw_readings_open_only_on_request_and_restore_focus(
     page.goto(f"{api.base_url}?fermentation={cycle['id']}")
     expect(page.get_by_role("img", name="Grafico a linee: 1 lettura", exact=True)).to_be_visible()
     expect(page.get_by_role("table", name="Letture della fermentazione")).to_have_count(0)
-    opener = page.get_by_role("button", name="Dati grezzi", exact=True)
+    opener = page.get_by_role("button", name="Dati grezzi e CSV", exact=True)
     opener.click()
     dialog = page.get_by_role("dialog", name="Dati grezzi", exact=True)
     expect(dialog).to_be_visible()
@@ -70,13 +71,25 @@ def test_scope_and_pagination_preserve_the_graph_selection(
     expect(page.get_by_role("img", name="Grafico a linee: 61 letture", exact=True)).to_be_visible()
     page.get_by_label("Batteria %", exact=True).check()
     selected = page.get_by_label("Intervallo visualizzato").inner_text()
-    page.get_by_role("button", name="Dati grezzi", exact=True).click()
+    page.get_by_role("button", name="Dati grezzi e CSV", exact=True).click()
     dialog = page.get_by_role("dialog", name="Dati grezzi", exact=True)
     table = dialog.get_by_role("table", name="Letture della fermentazione")
     expect(table.get_by_role("row")).to_have_count(62)
     expect(table.get_by_role("cell", name="1.060", exact=True)).to_have_count(0)
     dialog.get_by_role("combobox", name="Ambito dei dati").select_option("all")
     expect(table.get_by_role("row")).to_have_count(201)
+
+    if width == 1440:
+        with page.expect_download() as download:
+            dialog.get_by_role("button", name="Scarica CSV", exact=True).click()
+        with download.value.path().open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        assert len(rows) == 205
+        assert float(rows[0]["timestamp"]) == base
+        assert float(rows[0]["specific_gravity"]) == 1.06
+        latest = api.get(f"/api/fermentations/{cycle['id']}").json()["latest_reading"]
+        assert float(rows[-1]["specific_gravity"]) == latest["specific_gravity"]
+        assert rows[0]["pill_id"] == cycle["pill_id"]
 
     failed_pages: list[Route] = []
 
@@ -147,7 +160,7 @@ def test_original_values_and_quality_are_independent_of_visible_chart_series(
     page.goto(f"{api.base_url}?fermentation={cycle['id']}")
     expect(page.get_by_role("img", name="Grafico a linee: 3 letture", exact=True)).to_be_visible()
     expect(page.get_by_role("checkbox", checked=True)).to_have_count(2)
-    page.get_by_role("button", name="Dati grezzi", exact=True).click()
+    page.get_by_role("button", name="Dati grezzi e CSV", exact=True).click()
     dialog = page.get_by_role("dialog", name="Dati grezzi", exact=True)
     table = dialog.get_by_role("table", name="Letture della fermentazione")
     expect(table.get_by_role("row")).to_have_count(4)
@@ -180,7 +193,7 @@ def test_loading_empty_error_and_retry_are_distinct(
     ]
     page.set_viewport_size({"width": width, "height": 1000})
     page.goto(f"{api.base_url}?fermentation={cycle['id']}")
-    opener = page.get_by_role("button", name="Dati grezzi", exact=True)
+    opener = page.get_by_role("button", name="Dati grezzi e CSV", exact=True)
     opener.click()
     dialog = page.get_by_role("dialog", name="Dati grezzi", exact=True)
     expect(
@@ -241,7 +254,7 @@ def test_obsolete_scope_response_and_changing_cycle_cannot_replace_raw_readings(
     page.goto(f"{api.base_url}?fermentation={first['id']}")
     page.get_by_role("button", name="1h", exact=True).click()
     expect(page.get_by_role("img", name="Grafico a linee: 2 letture", exact=True)).to_be_visible()
-    page.get_by_role("button", name="Dati grezzi", exact=True).click()
+    page.get_by_role("button", name="Dati grezzi e CSV", exact=True).click()
     dialog = page.get_by_role("dialog", name="Dati grezzi", exact=True)
     table = dialog.get_by_role("table")
     expect(table.get_by_role("row")).to_have_count(3)
@@ -278,14 +291,12 @@ def test_obsolete_scope_response_and_changing_cycle_cannot_replace_raw_readings(
     expect(dialog.get_by_text("Caricamento dati grezzi…", exact=True)).to_be_visible()
     wait_for_delayed_response()
     page.go_back()
-    expect(
-        page.get_by_role("heading", name="Dettaglio: Seconda tabella", exact=True)
-    ).to_be_visible()
+    expect(page.get_by_role("heading", name="Seconda tabella", level=1, exact=True)).to_be_visible()
     expect(dialog).to_have_count(0)
     for route, response in delayed:
         with suppress(PlaywrightError):
             route.fulfill(response=response)
-    page.get_by_role("button", name="Dati grezzi", exact=True).click()
+    page.get_by_role("button", name="Dati grezzi e CSV", exact=True).click()
     expect(dialog.get_by_role("table").get_by_role("row")).to_have_count(2)
     expect(dialog.get_by_role("cell", name="1.099", exact=True)).to_be_visible()
     expect(dialog.get_by_role("cell", name="1.050", exact=True)).to_have_count(0)

@@ -57,7 +57,7 @@ def test_create_heat_and_end_with_truthful_pending_shutdown(
         expect(regulation).to_contain_text("Effettivo: Sconosciuto")
         finish_fermentation(page)
         expect(
-            page.get_by_role("heading", name="Storico: IPA riscaldata", exact=True)
+            page.get_by_role("heading", name="IPA riscaldata", level=1, exact=True)
         ).to_be_visible()
         expect(regulation).to_contain_text("Spegnimento in attesa di conferma")
         expect(regulation).to_contain_text("Dispositivo ancora riservato")

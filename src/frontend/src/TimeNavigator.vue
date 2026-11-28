@@ -159,6 +159,27 @@ const densityLine = computed(() => {
 </script>
 <template>
   <section class="time-navigator" aria-label="Navigazione temporale">
+    <div class="history-navigation time-presets">
+      <button
+        v-for="hours in [1, 6, 24]"
+        :key="hours"
+        class="text-button"
+        @click="emit('preset', hours)"
+      >
+        {{ hours }}h
+      </button>
+      <button class="text-button" @click="emit('preset', null)">Tutto</button>
+      <button class="refresh" @click="emit('live')">Torna al live</button>
+    </div>
+    <p aria-label="Intervallo visualizzato">
+      <time :datetime="new Date(start * 1000).toISOString()">{{
+        date(start)
+      }}</time>
+      →
+      <time :datetime="new Date(end * 1000).toISOString()">{{
+        date(end)
+      }}</time>
+    </p>
     <p>Densità SG · intera fermentazione</p>
     <div
       class="overview"
@@ -175,7 +196,7 @@ const densityLine = computed(() => {
           <polyline
             :points="densityLine"
             fill="none"
-            stroke="#1b6047"
+            stroke="#48a09b"
             stroke-width="2"
             vector-effect="non-scaling-stroke"
           />
@@ -184,7 +205,7 @@ const densityLine = computed(() => {
             :cx="densityLine.split(',')[0]"
             cy="40"
             r="3"
-            fill="#1b6047"
+            fill="#48a09b"
           />
         </svg>
         <div
@@ -250,27 +271,6 @@ const densityLine = computed(() => {
       Trascina le maniglie per gli estremi o la zona evidenziata per spostare il
       periodo. Tastiera: frecce, Pagina su/giù, Home e Fine.
     </p>
-    <div class="history-navigation">
-      <button
-        v-for="hours in [1, 6, 24]"
-        :key="hours"
-        class="text-button"
-        @click="emit('preset', hours)"
-      >
-        {{ hours }}h
-      </button>
-      <button class="text-button" @click="emit('preset', null)">Tutto</button>
-      <button class="refresh" @click="emit('live')">Torna al live</button>
-    </div>
-    <p aria-label="Intervallo visualizzato">
-      <time :datetime="new Date(start * 1000).toISOString()">{{
-        date(start)
-      }}</time>
-      →
-      <time :datetime="new Date(end * 1000).toISOString()">{{
-        date(end)
-      }}</time>
-    </p>
     <p role="status">
       {{ following ? 'Inseguimento live' : 'Intervallo fermo' }}
     </p>
@@ -316,27 +316,27 @@ const densityLine = computed(() => {
   overflow-wrap: anywhere;
 }
 .overview {
-  height: 112px;
-  padding: 12px 18px;
-  border: 1px solid #b6c9bd;
-  border-radius: 10px;
-  background: #f4f7f3;
+  height: 58px;
+  padding: 4px 14px;
+  border: 1px solid #c0d5df;
+  border-radius: 5px;
+  background: #f5f6f8;
 }
 .overview-track {
   position: relative;
-  height: 88px;
+  height: 48px;
 }
 .density-preview {
   display: block;
   width: 100%;
-  height: 80px;
+  height: 48px;
 }
 .selected-window {
   position: absolute;
   top: 0;
-  height: 88px;
-  border: 1px solid #1b6047;
-  background: #1b604722;
+  height: 48px;
+  border: 1px solid #69aaca;
+  background: #419bd519;
   cursor: grab;
   touch-action: none;
 }
@@ -354,7 +354,7 @@ const densityLine = computed(() => {
   transform: translateX(-50%);
   min-width: 24px;
   text-align: center;
-  background: #1b6047;
+  background: #306985;
   color: white;
   border-radius: 3px;
 }
@@ -363,7 +363,7 @@ input[type='range'] {
   top: 0;
   left: -12px;
   width: calc(100% + 24px);
-  height: 64px;
+  height: 44px;
   margin: 0;
   padding: 0;
   appearance: none;
@@ -374,20 +374,20 @@ input[type='range'] {
 input[type='range']::-webkit-slider-thumb {
   appearance: none;
   width: 24px;
-  height: 64px;
-  border: 2px solid #1b6047;
-  border-radius: 6px;
-  background: #fff;
+  height: 44px;
+  border: 2px solid white;
+  border-radius: 4px;
+  background: #5999b9;
   cursor: ew-resize;
   pointer-events: auto;
   touch-action: none;
 }
 input[type='range']::-moz-range-thumb {
   width: 20px;
-  height: 60px;
-  border: 2px solid #1b6047;
-  border-radius: 6px;
-  background: #fff;
+  height: 40px;
+  border: 2px solid white;
+  border-radius: 4px;
+  background: #5999b9;
   cursor: ew-resize;
   pointer-events: auto;
   touch-action: none;
@@ -408,7 +408,7 @@ input[type='range']:focus-visible::-moz-range-thumb {
   color: #52695c;
 }
 .overview.narrow {
-  height: 136px;
+  height: 122px;
 }
 .narrow .overview-track,
 .narrow .selected-window {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import NavigationIcon from './NavigationIcon.vue'
 import FermentationCard from './FermentationCard.vue'
 import { pillCommunication, type CommunicationClock } from './communication'
 import type { FermentationSummary } from './fermentations'
@@ -16,6 +17,9 @@ const props = defineProps<{
   connected: boolean
 }>()
 defineEmits<{ select: [id: string]; retry: [] }>()
+const suspended = computed(() =>
+  props.active.find((cycle) => cycle.regulation?.status === 'suspended'),
+)
 const recent = ref<FermentationSummary[]>([])
 const loaded = ref(false)
 const entries = computed(() =>
@@ -91,6 +95,23 @@ watch(
         Riprova fermentazioni recenti
       </button>
     </p>
+    <aside
+      v-if="suspended"
+      class="home-alert"
+      aria-label="Fermentazione da controllare"
+    >
+      <span class="home-alert-mark" aria-hidden="true">!</span>
+      <div>
+        <strong>{{ suspended.name }} richiede attenzione</strong>
+        <p>
+          Regolazione sospesa. Controlla la comunicazione e lo stato dei
+          dispositivi.
+        </p>
+      </div>
+      <button type="button" @click="$emit('select', suspended.id)">
+        Controlla <NavigationIcon name="arrow" />
+      </button>
+    </aside>
     <template v-if="entries.length"
       ><div class="home-summary">
         <div>
@@ -101,7 +122,9 @@ watch(
           <strong>{{ pills.length }}</strong
           ><span>pillole registrate</span>
         </div>
-        <a href="/?page=archive">Apri archivio →</a>
+        <a href="/?page=archive"
+          >Apri archivio <NavigationIcon name="arrow"
+        /></a>
       </div>
       <div class="home-section-heading">
         <h2>
@@ -131,6 +154,7 @@ watch(
       Caricamento fermentazioni…
     </p>
     <div v-else-if="!error && !recentError" class="home-empty">
+      <span class="home-empty-icon"><NavigationIcon name="beer" /></span>
       <p class="eyebrow">Il tuo birrificio è pronto</p>
       <h2>Inizia dalla prima fermentazione.</h2>
       <p>

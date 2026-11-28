@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import MeasurementChart from './MeasurementChart.vue'
 import RawReadings from './RawReadings.vue'
+import NavigationIcon from './NavigationIcon.vue'
 import ReadingSummary from './ReadingSummary.vue'
 import TimeNavigator from './TimeNavigator.vue'
 import FermentationControls from './FermentationControls.vue'
@@ -25,7 +26,11 @@ const props = defineProps<{
   live: boolean
   recoveryRevision: number
 }>()
-const emit = defineEmits<{ changed: []; tab: [tab: FermentationTab] }>()
+const emit = defineEmits<{
+  changed: []
+  tab: [tab: FermentationTab]
+  back: [page: 'home' | 'archive', event: MouseEvent]
+}>()
 const trendTab = ref<HTMLButtonElement>()
 const managementTab = ref<HTMLButtonElement>()
 function moveTab(event: KeyboardEvent) {
@@ -83,10 +88,12 @@ const { loading, error, run, invalidate, refresh } = useLatestRequest(
 )
 const dates = new Intl.DateTimeFormat('it-IT', {
   dateStyle: 'medium',
-  timeStyle: 'medium',
 })
 let loadedId: string | null = null
 let loadedLive = props.live
+const backPage = computed(() =>
+  fermentation.value?.status === 'concluded' ? 'archive' : 'home',
+)
 const rawButton = ref<HTMLButtonElement>()
 const rawSession = ref<{
   identifier: string
@@ -257,30 +264,69 @@ watch(
     class="history-data fermentation-detail"
     aria-label="Dati della fermentazione"
   >
+    <a
+      class="detail-back"
+      :href="backPage === 'archive' ? '/?page=archive' : '/'"
+      @click="emit('back', backPage, $event)"
+    >
+      <NavigationIcon name="back" />
+      {{
+        backPage === 'archive'
+          ? 'Torna all’archivio'
+          : 'Tutte le fermentazioni attive'
+      }}
+    </a>
     <header class="detail-heading">
-      <p class="eyebrow">
-        Fermentazione
-        <span v-if="fermentation" class="detail-badge">{{
-          fermentation.status === 'active' ? 'In corso' : 'Conclusa'
-        }}</span>
-      </p>
-      <h1>
-        {{
-          notFound
-            ? 'Fermentazione non trovata'
-            : `${fermentation?.status === 'active' ? 'Dettaglio' : 'Storico'}: ${fermentation?.name ?? (error ? 'non disponibile' : 'caricamento…')}`
-        }}
-      </h1>
-      <p v-if="fermentation" class="description detail-period">
-        <time :datetime="fermentation.started_at">{{
-          dates.format(new Date(fermentation.started_at))
-        }}</time>
-        →
-        <time v-if="fermentation.ended_at" :datetime="fermentation.ended_at">{{
-          dates.format(new Date(fermentation.ended_at))
-        }}</time
-        ><span v-else>in corso</span>
-      </p>
+      <div>
+        <p class="eyebrow">
+          Fermentazione
+          <span
+            v-if="fermentation"
+            class="detail-badge"
+            :class="{
+              'status-warning': fermentation.regulation?.status === 'suspended',
+            }"
+            >{{
+              fermentation.status === 'concluded'
+                ? 'Conclusa'
+                : fermentation.regulation?.status === 'suspended'
+                  ? regulationNames.suspended
+                  : 'In corso'
+            }}</span
+          >
+        </p>
+        <h1>
+          {{
+            notFound
+              ? 'Fermentazione non trovata'
+              : (fermentation?.name ??
+                (error
+                  ? 'Fermentazione non disponibile'
+                  : 'Caricamento fermentazione…'))
+          }}
+        </h1>
+        <p v-if="fermentation" class="description detail-period">
+          <time :datetime="fermentation.started_at">{{
+            dates.format(new Date(fermentation.started_at))
+          }}</time>
+          →
+          <time
+            v-if="fermentation.ended_at"
+            :datetime="fermentation.ended_at"
+            >{{ dates.format(new Date(fermentation.ended_at)) }}</time
+          ><span v-else>in corso</span>
+        </p>
+      </div>
+      <button
+        v-if="fermentation"
+        ref="rawButton"
+        type="button"
+        class="detail-raw-button"
+        :disabled="!window || !domain"
+        @click="openRaw"
+      >
+        <NavigationIcon name="download" />Dati grezzi e CSV
+      </button>
     </header>
     <p v-if="notFound">
       Questa fermentazione non esiste. Torna alla Home o consulta l’Archivio.
@@ -344,15 +390,6 @@ watch(
           <div class="detail-chart-heading">
             <p class="eyebrow">L'evoluzione della birra</p>
             <h2>Andamento</h2>
-            <button
-              ref="rawButton"
-              type="button"
-              class="text-button"
-              :disabled="!window || !domain"
-              @click="openRaw"
-            >
-              Dati grezzi
-            </button>
           </div>
           <TimeNavigator
             v-if="domain && window && chartAvailable"
@@ -408,7 +445,11 @@ watch(
           class="detail-last-reading"
           aria-label="Riepilogo della fermentazione"
         >
-          <ReadingSummary v-if="latestReading" :reading="latestReading" />
+          <ReadingSummary
+            v-if="latestReading"
+            :reading="latestReading"
+            :show-battery="fermentation.status === 'active'"
+          />
           <p v-else>Nessuna lettura registrata</p>
           <div class="detail-cycle-summary">
             <p>{{ fermentation.pill_name }} · {{ fermentation.pill_mac }}</p>

@@ -70,6 +70,88 @@ function trapFocus(event: KeyboardEvent) {
     first?.focus()
   }
 }
+async function fetchPage(
+  [from, to]: [number, number],
+  before: string | null,
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({
+    limit: '200',
+    from_timestamp: String(from),
+    to_timestamp: String(to),
+  })
+  if (before) query.set('before', before)
+  const response = await fetch(
+    `/api/fermentations/${encodeURIComponent(props.identifier)}/readings?${query}`,
+    { signal, cache: 'no-store' },
+  )
+  if (!response.ok) throw new Error('Raw readings unavailable')
+  return (await response.json()) as {
+    readings: Reading[]
+    next_before: string | null
+  }
+}
+
+const {
+  loading: exporting,
+  error: exportError,
+  run: runExport,
+} = useLatestRequest('Non è stato possibile scaricare il CSV. Riprova.')
+
+function csvRow(values: (string | number | boolean | null)[]) {
+  return (
+    values
+      .map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`)
+      .join(',') + '\r\n'
+  )
+}
+
+function downloadCsv() {
+  if (exporting.value) return
+  const range = selected.value
+  void runExport(
+    async (signal) => {
+      const header = csvRow([
+        'timestamp',
+        ...measurements.map((metric) => metric.key),
+        'valid',
+        'received_at',
+        'pill_id',
+        'pill_mac',
+      ])
+      const pages: string[] = []
+      let before: string | null = null
+      do {
+        const page = await fetchPage(range, before, signal)
+        pages.unshift(
+          page.readings
+            .map((reading) =>
+              csvRow([
+                reading.timestamp,
+                ...measurements.map((metric) => reading[metric.key]),
+                reading.valid,
+                reading.received_at,
+                reading.pill_id,
+                reading.pill_mac,
+              ]),
+            )
+            .join(''),
+        )
+        before = page.next_before
+      } while (before)
+      return new Blob([header, ...pages], { type: 'text/csv;charset=utf-8' })
+    },
+    (csv) => {
+      const url = URL.createObjectURL(csv)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `letture-${props.identifier}.csv`
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    },
+  )
+}
+
 async function load(
   before: string | null = requestedBefore,
   direction: 'refresh' | 'older' | 'newer' = requestedDirection,
@@ -94,23 +176,7 @@ async function load(
   requestedDirection = direction
   readings.value = []
   const request = run(
-    async (signal) => {
-      const query = new URLSearchParams({
-        limit: '200',
-        from_timestamp: String(selected.value[0]),
-        to_timestamp: String(selected.value[1]),
-      })
-      if (before) query.set('before', before)
-      const response = await fetch(
-        `/api/fermentations/${encodeURIComponent(props.identifier)}/readings?${query}`,
-        { signal, cache: 'no-store' },
-      )
-      if (!response.ok) throw new Error('Raw readings unavailable')
-      return (await response.json()) as {
-        readings: Reading[]
-        next_before: string | null
-      }
-    },
+    (signal) => fetchPage(selected.value, before, signal),
     (result) => {
       readings.value = result.readings
       nextBefore.value = result.next_before
@@ -183,6 +249,16 @@ onUnmounted(() => {
         <option value="all">Intera fermentazione</option>
       </select>
     </label>
+    <button
+      type="button"
+      class="text-button"
+      :aria-disabled="exporting"
+      @click="downloadCsv"
+    >
+      Scarica CSV
+    </button>
+    <p v-if="exporting" role="status">Preparazione CSV…</p>
+    <p v-if="exportError" role="alert">{{ exportError }}</p>
     <p class="raw-period">
       Dal {{ new Date(selected[0] * 1000).toLocaleString('it-IT') }} al
       {{ new Date(selected[1] * 1000).toLocaleString('it-IT') }}. Il periodo è

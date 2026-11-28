@@ -65,11 +65,11 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     expect(card.get_by_role("button", name="Rimuovi", exact=True)).to_be_disabled()
     card.get_by_role("link", name="Birra precedente", exact=True).click()
     expect(
-        page.get_by_role("heading", name="Dettaglio: Birra precedente", exact=True)
+        page.get_by_role("heading", name="Birra precedente", level=1, exact=True)
     ).to_be_visible()
     finish_fermentation(page)
     expect(
-        page.get_by_role("heading", name="Storico: Birra precedente", exact=True)
+        page.get_by_role("heading", name="Birra precedente", level=1, exact=True)
     ).to_be_visible()
     page.get_by_role("navigation", name="Navigazione principale").get_by_role(
         "link", name="Dispositivi", exact=True
@@ -105,7 +105,7 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     assert historical["pill_mac"] == pill["mac"]
     page.goto(f"{str(api.base_url).rstrip('/')}/?fermentation={cycle['id']}")
     expect(
-        page.get_by_role("heading", name="Storico: Birra precedente", exact=True)
+        page.get_by_role("heading", name="Birra precedente", level=1, exact=True)
     ).to_be_visible()
     expect(page.get_by_role("region", name="Densità", exact=True)).to_contain_text("1.040")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

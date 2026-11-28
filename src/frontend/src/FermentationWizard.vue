@@ -483,12 +483,11 @@ async function start() {
 
 <style scoped>
 .fermentation-wizard {
-  max-width: 840px;
-  margin: 0 auto;
+  max-width: 680px;
 }
 .wizard-steps {
   display: flex;
-  gap: 20px;
+  gap: 30px;
   list-style: none;
   padding: 0;
   margin: 0 0 28px;
@@ -499,7 +498,6 @@ async function start() {
   gap: 9px;
   color: #74828b;
   font-size: 12px;
-  flex: 1;
 }
 .wizard-steps li > span {
   display: grid;
@@ -517,12 +515,12 @@ async function start() {
 }
 .wizard-steps [aria-current] > span,
 .wizard-steps .wizard-step-done > span {
-  background: #215a61;
+  background: #e9f3f1;
   border-color: #215a61;
-  color: white;
+  color: #215a61;
 }
 .wizard-panel {
-  padding: 32px;
+  padding: 34px;
   background: white;
   border: 1px solid #e0e6e9;
   border-radius: 10px;
@@ -612,6 +610,7 @@ async function start() {
     margin-bottom: 22px;
   }
   .wizard-steps li {
+    flex: 1;
     flex-direction: column;
     gap: 8px;
     text-align: center;

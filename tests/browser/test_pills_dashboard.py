@@ -104,7 +104,7 @@ def test_choose_registered_pillola_for_diagnostics_and_fermentazione(
     page.get_by_role("button", name="Avanti", exact=True).click()
     page.get_by_role("button", name="Avanti", exact=True).click()
     page.get_by_role("button", name="Avvia fermentazione", exact=True).click()
-    expect(page.get_by_role("heading", name="Dettaglio: Stout scelta", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Stout scelta", level=1, exact=True)).to_be_visible()
     fermentation = api.get("/api/fermentations/active").json()["fermentation"]
     assert fermentation["pill_id"] == second["id"]
     assert (

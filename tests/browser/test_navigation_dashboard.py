@@ -121,8 +121,10 @@ def test_home_shows_only_three_recent_concluded_cycles_until_a_new_cycle_starts(
     expect(cards.get_by_role("button").nth(1)).to_contain_text("Terza")
     expect(cards.get_by_role("button").nth(2)).to_contain_text("Seconda")
     expect(cards.get_by_text("Batteria", exact=False)).to_have_count(0)
-    expect(cards.get_by_role("button").nth(0)).to_contain_text("Avvio")
-    expect(cards.get_by_role("button").nth(0)).to_contain_text("Termine")
+    dates = cards.get_by_role("button").nth(0).locator("time[datetime]")
+    expect(dates).to_have_count(2)
+    expect(dates.first).to_be_visible()
+    expect(dates.last).to_be_visible()
     api.post(
         "/api/fermentations", json={"name": "Nuova attiva", "pill_id": pill["id"]}
     ).raise_for_status()

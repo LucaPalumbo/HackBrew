@@ -57,7 +57,7 @@ def test_empty_concluded_history_and_failed_load_do_not_show_diagnostic_values(
     expect(page.get_by_role("table", name="Letture della fermentazione")).to_have_count(0)
     page.unroute("**/api/fermentations/*/readings?*")
     page.get_by_role("button", name="Riprova storico").click()
-    expect(page.get_by_role("heading", name="Storico: Senza letture", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Senza letture", level=1, exact=True)).to_be_visible()
     expect(
         page.get_by_text("Nessuna lettura registrata per questa fermentazione.", exact=True)
     ).to_be_visible()

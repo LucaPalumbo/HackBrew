@@ -212,7 +212,7 @@ def test_overview_window_moves_without_changing_duration_and_clamps_to_bounds(
     end = page.get_by_label("Fine intervallo", exact=True)
     minimum = float(start.get_attribute("min") or "nan")
     assert float(end.input_value()) - float(start.input_value()) == pytest.approx(3600)
-    selection.scroll_into_view_if_needed()
+    selection.evaluate("element => element.scrollIntoView({block: 'center'})")
     box = selection.bounding_box()
     assert box is not None
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.85)
@@ -232,11 +232,14 @@ def test_overview_window_moves_without_changing_duration_and_clamps_to_bounds(
     assert float(end.input_value()) - float(start.input_value()) == pytest.approx(3600)
     expect(page.get_by_text("Intervallo fermo", exact=True)).to_be_visible()
     expect(page.get_by_text("Caricamento storico…", exact=True)).to_have_count(0)
-    selection.scroll_into_view_if_needed()
+    selection.evaluate("element => element.scrollIntoView({block: 'center'})")
     box = selection.bounding_box()
     assert box is not None
     selected_before_touch = page.get_by_label("Intervallo visualizzato").inner_text()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.85
+    assert selection.evaluate(
+        "(element, [x, y]) => element.contains(document.elementFromPoint(x, y))", [x, y]
+    )
     session = page.context.new_cdp_session(page)
     session.send(
         "Input.dispatchTouchEvent",

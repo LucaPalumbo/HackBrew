@@ -214,7 +214,7 @@ def test_failed_start_preserves_review_and_can_be_retried(
     page.unroute("**/api/fermentations", fail_start)
     page.get_by_role("button", name="Avvia fermentazione", exact=True).click()
     expect(
-        page.get_by_role("heading", name="Dettaglio: IPA da riprovare", exact=True)
+        page.get_by_role("heading", name="IPA da riprovare", level=1, exact=True)
     ).to_be_visible()
     expect(page.get_by_role("tab", name="Andamento", exact=True)).to_have_attribute(
         "aria-selected", "true"
@@ -288,7 +288,7 @@ def test_concurrent_device_reservation_keeps_choices_and_allows_correction(
         page.get_by_role("button", name="Avanti", exact=True).click()
         page.get_by_role("button", name="Avvia fermentazione", exact=True).click()
         expect(
-            page.get_by_role("heading", name="Dettaglio: IPA da conservare", exact=True)
+            page.get_by_role("heading", name="IPA da conservare", level=1, exact=True)
         ).to_be_visible()
         active = api.get("/api/fermentations/active").json()["fermentations"]
         assert len(active) == 2

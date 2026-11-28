@@ -43,7 +43,7 @@ const pageNames: Record<Page, string> = {
   settings: 'Impostazioni',
   new: 'Nuova fermentazione',
   diagnostics: 'Diagnostica delle pillole',
-  detail: 'Dettaglio fermentazione',
+  detail: 'Fermentazione',
 }
 function requestedPage(): Page {
   const query = new URLSearchParams(window.location.search)
@@ -100,7 +100,10 @@ const main = ref<HTMLElement>()
 const operationNotice = ref('')
 const activeNavigation = computed(() =>
   page.value === 'detail'
-    ? 'home'
+    ? hasSnapshot.value &&
+      !activeFermentations.value.some((cycle) => cycle.id === selectedId.value)
+      ? 'archive'
+      : 'home'
     : page.value === 'diagnostics'
       ? 'devices'
       : page.value,
@@ -333,11 +336,8 @@ onUnmounted(() => {
         href="/?page=new"
         :aria-current="page === 'new' ? 'page' : undefined"
         @click="follow($event, 'new')"
-        ><span aria-hidden="true">＋</span>Nuova fermentazione</a
+        ><NavigationIcon name="plus" />Nuova fermentazione</a
       >
-      <div class="sidebar-footer">
-        HackBrew<small>Il tuo spazio per fare buona birra.</small>
-      </div>
     </aside>
     <div class="app-content">
       <header class="app-topbar">
@@ -386,7 +386,7 @@ onUnmounted(() => {
             <p class="eyebrow">Il tuo equipaggiamento</p>
             <h1>Dispositivi</h1>
             <p class="description">
-              Pillole e controllo termico, ciascuno al proprio posto.
+              Gestisci le pillole e i dispositivi di regolazione termica.
             </p>
           </div>
           <div
@@ -467,13 +467,7 @@ onUnmounted(() => {
           />
           <p v-else role="status">Caricamento dispositivi…</p></template
         >
-        <template v-else-if="page === 'detail'"
-          ><div class="detail-navigation">
-            <a href="/" @click="follow($event, 'home')">← Home</a
-            ><a href="/?page=archive" @click="follow($event, 'archive')"
-              >Archivio →</a
-            >
-          </div>
+        <template v-else-if="page === 'detail'">
           <p
             v-if="operationNotice"
             class="operation-notice"
@@ -490,6 +484,7 @@ onUnmounted(() => {
             :live="false"
             @changed="historyChanged"
             @tab="selectDetailTab"
+            @back="(target, event) => follow(event, target)"
         /></template>
         <template v-else-if="page === 'diagnostics'"
           ><div class="page-heading">

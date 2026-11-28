@@ -20,7 +20,7 @@ def test_start_read_and_end_fermentazione_without_reusing_diagnostic_history(
     page.get_by_role("button", name="Avanti", exact=True).click()
     page.get_by_role("button", name="Avanti", exact=True).click()
     page.get_by_role("button", name="Avvia fermentazione").click()
-    expect(page.get_by_role("heading", name="Dettaglio: Prima IPA", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Prima IPA", level=1, exact=True)).to_be_visible()
     expect(
         page.get_by_role("heading", name="In attesa della prima lettura della fermentazione")
     ).to_be_visible()
@@ -40,7 +40,7 @@ def test_start_read_and_end_fermentazione_without_reusing_diagnostic_history(
         page.get_by_role("region", name="Densità").get_by_text("1.040", exact=True)
     ).to_be_visible()
     page.reload()
-    expect(page.get_by_role("heading", name="Dettaglio: Prima IPA", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Prima IPA", level=1, exact=True)).to_be_visible()
     expect(
         page.get_by_role("region", name="Densità").get_by_text("1.040", exact=True)
     ).to_be_visible()
@@ -60,13 +60,13 @@ def test_start_read_and_end_fermentazione_without_reusing_diagnostic_history(
     page.get_by_role("button", name="Avanti", exact=True).click()
     page.get_by_role("button", name="Avanti", exact=True).click()
     page.get_by_role("button", name="Avvia fermentazione").click()
-    expect(page.get_by_role("heading", name="Dettaglio: Seconda IPA", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Seconda IPA", level=1, exact=True)).to_be_visible()
     expect(
         page.get_by_role("heading", name="In attesa della prima lettura della fermentazione")
     ).to_be_visible()
     expect(page.get_by_role("region", name="Densità")).to_have_count(0)
     page.reload()
-    expect(page.get_by_role("heading", name="Dettaglio: Seconda IPA", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Seconda IPA", level=1, exact=True)).to_be_visible()
     expect(
         page.get_by_role("heading", name="In attesa della prima lettura della fermentazione")
     ).to_be_visible()
@@ -132,7 +132,7 @@ def test_long_fermentazione_name_remains_readable_on_phone(page: Page, api: http
     assert api.post("/api/fermentations", json=fermentation_payload(api, name)).status_code == 201
     page.set_viewport_size({"width": 390, "height": 844})
     open_active_fermentation(page, api)
-    expect(page.get_by_role("heading", name=f"Dettaglio: {name}", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name=name, level=1, exact=True)).to_be_visible()
     show_management(page)
     expect(page.get_by_role("button", name="Termina fermentazione")).to_be_enabled()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

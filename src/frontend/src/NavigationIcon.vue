@@ -1,6 +1,10 @@
 <script setup lang="ts">
-defineProps<{ name: 'home' | 'archive' | 'devices' | 'settings' | 'beer' }>()
+defineProps<{ name: keyof typeof paths }>()
 const paths = {
+  arrow: 'M4 12h15m-6-6 6 6-6 6',
+  back: 'M20 12H5m6-6-6 6 6 6',
+  plus: 'M12 5v14M5 12h14',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   beer: 'M5 4h12v17H5zM17 7h4v9h-4M9 8v9m4-9v9',
   home: 'M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9',
   archive: 'M4 7h16v14H4zM3 3h18v4H3zM9 11h6',

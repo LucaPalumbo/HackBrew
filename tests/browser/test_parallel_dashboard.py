@@ -34,7 +34,7 @@ def test_create_parallel_cycles_open_live_details_and_end_only_selected_cycle(
     page.get_by_role("button", name="Avanti", exact=True).click()
     page.get_by_role("button", name="Avanti", exact=True).click()
     page.get_by_role("button", name="Avvia fermentazione", exact=True).click()
-    expect(page.get_by_role("heading", name="Dettaglio: IPA parallela", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="IPA parallela", level=1, exact=True)).to_be_visible()
     page.get_by_role("link", name="Nuova fermentazione", exact=True).first.click()
     page.get_by_label("Nome della fermentazione").fill("Stout parallela")
     page.get_by_label("Pillola della fermentazione").select_option(second_pill["id"])
@@ -46,7 +46,7 @@ def test_create_parallel_cycles_open_live_details_and_end_only_selected_cycle(
     first_card = overview.get_by_role("button", name=re.compile("^Apri IPA parallela"))
     second_card = overview.get_by_role("button", name=re.compile("^Apri Stout parallela"))
     expect(first_card).to_contain_text("Solo monitoraggio")
-    expect(second_card).to_contain_text("In corso")
+    expect(second_card).to_contain_text("In fermentazione")
     for pill, gravity in ((first_pill, 1050), (second_pill, 1040)):
         assert (
             api.post(
@@ -126,7 +126,7 @@ def test_create_parallel_cycles_open_live_details_and_end_only_selected_cycle(
         path.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=path / f"fermentazioni-parallele-{width}.png", full_page=True)
     finish_fermentation(page)
-    expect(page.get_by_role("heading", name="Storico: IPA parallela", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="IPA parallela", level=1, exact=True)).to_be_visible()
     expect(first_card).to_have_count(0)
     assert (
         api.get(f"/api/fermentations/{second['id']}").json()["fermentation"]["status"] == "active"
@@ -206,7 +206,7 @@ def test_delayed_reading_updates_concluded_detail_without_reopening_it(
         )
     ).to_be_visible()
     expect(
-        page.get_by_role("heading", name="Storico: IPA conclusa in attesa", exact=True)
+        page.get_by_role("heading", name="IPA conclusa in attesa", level=1, exact=True)
     ).to_be_visible()
     assert api.get(f"/api/fermentations/{first['id']}").json()["fermentation"] == ended
     assert api.get(f"/api/fermentations/{current['id']}/readings").json()["readings"] == []
