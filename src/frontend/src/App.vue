@@ -59,6 +59,8 @@ function requestedDeviceTab(): DeviceTab {
     : 'pills'
 }
 const deviceTab = ref<DeviceTab>(requestedDeviceTab())
+const thermalCount = ref<number | null>(null)
+const registryAction = ref<HTMLElement | null>(null)
 function selectDeviceTab(tab: DeviceTab) {
   if (tab === deviceTab.value) return
   const url = new URL(window.location.href)
@@ -368,26 +370,22 @@ onUnmounted(() => {
           @select="selectFermentation"
           @retry="loadLatest"
         />
-        <template v-else-if="page === 'archive'"
-          ><div class="page-heading">
-            <p class="eyebrow">Tutte le tue birre</p>
-            <h1>Archivio</h1>
-            <p class="description">
-              Ritrova le tue fermentazioni e aprine il dettaglio.
-            </p>
-          </div>
-          <FermentationArchive
-            :recovery-revision="recoveryRevision"
-            :revision="historyRevision"
-            @select="selectFermentation"
-        /></template>
+        <FermentationArchive
+          v-else-if="page === 'archive'"
+          :recovery-revision="recoveryRevision"
+          :revision="historyRevision"
+          @select="selectFermentation"
+        />
         <template v-else-if="page === 'devices'">
-          <div class="page-heading">
-            <p class="eyebrow">Il tuo equipaggiamento</p>
-            <h1>Dispositivi</h1>
-            <p class="description">
-              Gestisci le pillole e i dispositivi di regolazione termica.
-            </p>
+          <div class="page-heading page-heading-with-action">
+            <div>
+              <p class="eyebrow">Il tuo equipaggiamento</p>
+              <h1>Dispositivi</h1>
+              <p class="description">
+                Pillole e controllo termico, ciascuno al proprio posto.
+              </p>
+            </div>
+            <div id="registry-action" ref="registryAction"></div>
           </div>
           <div
             class="device-tabs"
@@ -407,6 +405,12 @@ onUnmounted(() => {
               @keydown="deviceTabKey($event, index)"
             >
               {{ tab === 'pills' ? 'Pillole' : 'Dispositivi termici' }}
+              <span
+                v-if="tab === 'pills' ? hasSnapshot : thermalCount !== null"
+                class="tab-count"
+                aria-hidden="true"
+                >{{ tab === 'pills' ? pills.length : thermalCount }}</span
+              >
             </button>
           </div>
           <div
@@ -416,6 +420,8 @@ onUnmounted(() => {
             aria-labelledby="device-tab-pills"
           >
             <PillRegistry
+              :add-target="registryAction"
+              :show-add="deviceTab === 'pills'"
               :pills="pills"
               :ready="hasSnapshot"
               :active="activeFermentations"
@@ -439,7 +445,12 @@ onUnmounted(() => {
             role="tabpanel"
             aria-labelledby="device-tab-thermal"
           >
-            <ThermalDeviceRegistry @select="selectFermentation" />
+            <ThermalDeviceRegistry
+              :add-target="registryAction"
+              :show-add="deviceTab === 'thermal'"
+              @count="thermalCount = $event"
+              @select="selectFermentation"
+            />
           </div>
         </template>
         <SettingsPage v-else-if="page === 'settings'" />
@@ -448,7 +459,7 @@ onUnmounted(() => {
             <p class="eyebrow">Un nuovo inizio</p>
             <h1>Nuova fermentazione</h1>
             <p class="description">
-              Scegli la pillola e la regolazione della tua prossima birra.
+              Prepara tutto, poi lascia che la birra faccia il suo corso.
             </p>
           </div>
           <p v-if="error" role="alert" class="error">
@@ -486,12 +497,24 @@ onUnmounted(() => {
             @tab="selectDetailTab"
             @back="(target, event) => follow(event, target)"
         /></template>
-        <template v-else-if="page === 'diagnostics'"
-          ><div class="page-heading">
-            <p class="eyebrow">Misure e comunicazione</p>
-            <h1>Diagnostica delle pillole</h1>
+        <template v-else-if="page === 'diagnostics'">
+          <a
+            class="detail-back"
+            href="/?page=devices"
+            @click="follow($event, 'devices')"
+          >
+            <NavigationIcon name="back" />Torna alle pillole
+          </a>
+          <div class="page-heading">
+            <p class="eyebrow">Pillola · Diagnostica</p>
+            <h1>
+              {{
+                pills.find((pill) => pill.id === diagnosticPillId)?.name ??
+                'Diagnostica delle pillole'
+              }}
+            </h1>
             <p class="description">
-              L’ultima lettura di ogni pillola, anche senza una fermentazione.
+              Ultime letture ricevute, anche senza una fermentazione associata.
             </p>
           </div>
           <button

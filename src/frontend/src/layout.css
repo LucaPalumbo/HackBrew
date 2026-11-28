@@ -686,3 +686,76 @@
     margin-left: 34px;
   }
 }
+
+.page-heading-with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+#registry-action .refresh {
+  padding: 9px 13px;
+  margin: 0;
+  width: auto;
+}
+.archive-total {
+  color: #627580;
+  font-size: 11px;
+}
+.archive-tools {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  margin-bottom: 26px;
+}
+.archive-tools label {
+  display: grid;
+  gap: 8px;
+  color: #627580;
+  font-size: 11px;
+  font-weight: 600;
+}
+.archive-tools label:first-child {
+  flex: 1;
+  max-width: 380px;
+  min-width: 0;
+}
+.archive-tools input,
+.archive-tools select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #e0e6e9;
+  border-radius: 6px;
+  color: #20313b;
+  background: white;
+  font: inherit;
+  font-size: 14px;
+}
+.home-summary .home-archive-summary {
+  border: 0;
+  flex-wrap: wrap;
+}
+.home-archive-summary a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: #215a61;
+  font-size: 11px;
+  text-decoration: none;
+}
+@media (max-width: 600px) {
+  .home-archive-summary a {
+    margin: 0;
+    font-size: 9px;
+  }
+  .archive-tools {
+    gap: 10px;
+  }
+  .archive-tools input,
+  .archive-tools select {
+    font-size: 12px;
+  }
+}

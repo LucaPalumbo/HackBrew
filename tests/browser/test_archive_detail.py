@@ -1,6 +1,7 @@
 """Archive and detail workflows observed through HTTP and the browser."""
 
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -38,6 +39,13 @@ def test_archive_pages_and_search_only_concluded_cycles(
     expect(cards.get_by_role("button", name="Apri", exact=False)).to_have_count(20)
     expect(cards.get_by_role("button", name="Apri Archivio attiva", exact=False)).to_have_count(0)
     expect(cards.get_by_text("Batteria", exact=False)).to_have_count(0)
+    expect(page.get_by_text("21 fermentazioni", exact=True)).to_be_visible()
+    order = page.get_by_label("Ordina per")
+    order.select_option("name")
+    expect(cards.get_by_role("button", name="Apri", exact=False).first).to_have_text(
+        re.compile("Archivio 00")
+    )
+    order.select_option("newest")
     newest = cards.get_by_role("button", name="Apri Archivio 20", exact=False)
     expect(newest.locator("time[datetime]")).to_have_count(2)
     if directory := os.environ.get("HACKBREW_SCREENSHOT_DIR"):
@@ -51,16 +59,15 @@ def test_archive_pages_and_search_only_concluded_cycles(
     expect(cards.get_by_role("button", name="Apri", exact=False)).to_have_count(1)
     page.get_by_role("button", name="Fermentazioni più recenti", exact=True).click()
     expect(cards.get_by_role("button", name="Apri", exact=False)).to_have_count(20)
-    page.get_by_label("Cerca per nome", exact=True).fill("Archivio 00")
-    page.get_by_role("button", name="Cerca fermentazioni", exact=True).click()
+    page.get_by_label("Cerca fermentazione", exact=True).fill("Archivio 00")
     expect(cards.get_by_role("button", name="Apri", exact=False)).to_have_count(1)
     oldest.click()
     expect(page.get_by_role("heading", name="Archivio 00", level=1, exact=True)).to_be_visible()
-    expect(page.get_by_label("Cerca per nome", exact=True)).to_have_count(0)
+    expect(page.get_by_label("Cerca fermentazione", exact=True)).to_have_count(0)
     page.reload()
     expect(page.get_by_role("heading", name="Archivio 00", level=1, exact=True)).to_be_visible()
     page.go_back()
-    expect(page.get_by_label("Cerca per nome", exact=True)).to_have_value("Archivio 00")
+    expect(page.get_by_label("Cerca fermentazione", exact=True)).to_have_value("Archivio 00")
     expect(cards.get_by_role("button", name="Apri", exact=False)).to_have_count(1)
     page.go_forward()
     expect(page.get_by_role("heading", name="Archivio 00", level=1, exact=True)).to_be_visible()
@@ -98,7 +105,7 @@ def test_detail_tabs_preserve_period_and_manage_real_thermal_settings(
         expect(
             page.get_by_role("button", name="Termina fermentazione", exact=True)
         ).not_to_be_visible()
-        expect(page.get_by_label("Cerca per nome", exact=True)).to_have_count(0)
+        expect(page.get_by_label("Cerca fermentazione", exact=True)).to_have_count(0)
         trend.focus()
         trend.press("ArrowRight")
         expect(management).to_be_focused()
@@ -224,8 +231,7 @@ def test_archive_failure_retry_empty_state_and_monitor_only_management(
     page.unroute("**/api/fermentations?*")
     page.get_by_role("button", name="Riprova elenco", exact=True).click()
     expect(empty).to_be_visible()
-    page.get_by_label("Cerca per nome", exact=True).fill("inesistente")
-    page.get_by_role("button", name="Cerca fermentazioni", exact=True).click()
+    page.get_by_label("Cerca fermentazione", exact=True).fill("inesistente")
     expect(
         page.get_by_text("Nessuna fermentazione corrisponde alla ricerca.", exact=True)
     ).to_be_visible()

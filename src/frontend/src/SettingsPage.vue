@@ -1,10 +1,27 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import NavigationIcon from './NavigationIcon.vue'
 import type { GlobalSettings } from './settings'
 import { useLatestRequest } from './useLatestRequest'
 
 const settings = ref<GlobalSettings | null>(null)
 const draft = ref('')
+const unit = ref<'hours' | 'seconds'>('hours')
+function setDraft(seconds: number) {
+  draft.value = String(unit.value === 'hours' ? seconds / 3600 : seconds)
+}
+function changeUnit(event: Event) {
+  const nextUnit =
+    (event.target as HTMLSelectElement).value === 'hours' ? 'hours' : 'seconds'
+  if (draft.value !== '') {
+    const seconds = Number(draft.value) * (unit.value === 'hours' ? 3600 : 1)
+    unit.value = nextUnit
+    setDraft(seconds)
+  } else {
+    unit.value = nextUnit
+  }
+}
+
 const dirty = ref(false)
 const saving = ref(false)
 const notice = ref('')
@@ -22,7 +39,7 @@ let saveController: AbortController | undefined
 
 function accept(payload: GlobalSettings) {
   settings.value = payload
-  if (!dirty.value) draft.value = String(payload.communication_timeout_seconds)
+  if (!dirty.value) setDraft(payload.communication_timeout_seconds)
 }
 async function load(background = false) {
   await run(
@@ -40,11 +57,11 @@ async function load(background = false) {
 }
 async function save() {
   if (saving.value) return
-  const duration = Number(draft.value)
+  const duration = Number(draft.value) * (unit.value === 'hours' ? 3600 : 1)
   saveError.value = ''
   notice.value = ''
   if (!Number.isFinite(duration) || duration <= 0) {
-    saveError.value = 'Inserisci una durata positiva e finita, in secondi.'
+    saveError.value = 'Inserisci una durata positiva e finita.'
     return
   }
   saving.value = true
@@ -86,113 +103,100 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="intro">
-    <div>
-      <p class="eyebrow">Configurazione globale</p>
-      <h1>Impostazioni</h1>
-      <p class="description">
-        Un solo timeout di comunicazione per tutte le fermentazioni e i
-        dispositivi termici.
-      </p>
-    </div>
+  <div class="page-heading">
+    <p class="eyebrow">Preferenze generali</p>
+    <h1>Impostazioni</h1>
+    <p class="description">Le regole comuni al tuo birrificio.</p>
   </div>
-  <div class="settings-layout">
-    <section class="settings-card" aria-label="Timeout globale">
-      <h2>Timeout di comunicazione</h2>
-      <p>Il valore iniziale è di tre ore: 10.800 secondi.</p>
-      <p v-if="loading" role="status">Caricamento impostazioni…</p>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button
-        v-if="error"
-        class="text-button"
-        :disabled="loading || saving"
-        @click="load()"
-      >
-        Riprova impostazioni
-      </button>
-      <template v-if="settings">
-        <p aria-label="Timeout desiderato">
-          Timeout desiderato:
-          <strong
-            ><template
-              v-if="settings.communication_timeout_seconds % 3600 === 0"
-              >{{
-                numbers.format(settings.communication_timeout_seconds / 3600)
-              }}
-              {{
-                settings.communication_timeout_seconds === 3600 ? 'ora' : 'ore'
-              }}
-              · </template
-            >{{
-              numbers.format(settings.communication_timeout_seconds)
-            }}
-            s</strong
-          >
-          · Revisione {{ settings.revision }}
-        </p>
-        <form class="fermentation-form" @submit.prevent="save">
-          <div>
-            <label for="communication-timeout"
-              >Timeout di comunicazione (secondi)</label
-            >
-            <input
-              id="communication-timeout"
-              v-model="draft"
-              type="number"
-              step="any"
-              required
-              :disabled="saving"
-              @input="dirty = true"
-            />
-          </div>
-          <button class="refresh" type="submit" :disabled="saving || loading">
-            {{ saving ? 'Salvataggio…' : 'Salva timeout' }}
-          </button>
-        </form>
-        <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
-        <p
-          v-if="notice"
-          class="operation-notice"
-          role="status"
-          aria-label="Esito salvataggio"
-        >
-          {{ notice }}
-        </p>
-      </template>
-    </section>
-    <aside
-      class="settings-card settings-safety"
-      aria-label="Regole di sicurezza"
+  <section class="settings-card settings-timeout" aria-label="Timeout globale">
+    <p class="eyebrow">Comunicazione e sicurezza</p>
+    <h2>Timeout di comunicazione</h2>
+    <p>Una sola durata, in entrambe le direzioni.</p>
+    <p v-if="loading" role="status">Caricamento impostazioni…</p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <button
+      v-if="error"
+      class="text-button"
+      :disabled="loading || saving"
+      @click="load()"
     >
-      <p class="eyebrow">Sicurezza e comunicazione</p>
-      <h2>Un timeout, due controlli</h2>
-      <dl>
+      Riprova impostazioni
+    </button>
+    <form v-if="settings" @submit.prevent="save">
+      <label for="communication-timeout">{{
+        unit === 'hours'
+          ? 'Dopo quante ore senza comunicazione?'
+          : 'Timeout di comunicazione (secondi)'
+      }}</label>
+      <div class="timeout-unit">
+        <input
+          id="communication-timeout"
+          v-model="draft"
+          type="number"
+          step="any"
+          required
+          :disabled="saving"
+          @input="dirty = true"
+        />
+        <select
+          :value="unit"
+          aria-label="Unità del timeout"
+          :disabled="saving"
+          @change="changeUnit"
+        >
+          <option value="hours">ore</option>
+          <option value="seconds">secondi</option>
+        </select>
+      </div>
+      <div class="settings-rules" aria-label="Regole di sicurezza">
         <div>
-          <dt>Ultima lettura ricevuta</dt>
-          <dd>
-            Il server misura il tempo dall’ultima ricezione valida della
-            pillola. Alla scadenza sospende la regolazione e richiede lo
-            spegnimento.
-          </dd>
+          <NavigationIcon name="devices" />
+          <p>
+            <strong>Il server non riceve letture</strong
+            ><span
+              >Alla scadenza sospende la regolazione e richiede lo
+              spegnimento.</span
+            >
+          </p>
         </div>
         <div>
-          <dt>Ultimo comando valido</dt>
-          <dd>
-            Ogni attuatore misura il tempo dall’ultimo comando di controllo
-            valido. Alla scadenza si spegne autonomamente.
-          </dd>
+          <NavigationIcon name="clock" />
+          <p>
+            <strong>Il dispositivo non riceve comandi</strong
+            ><span>Si spegne autonomamente dopo lo stesso intervallo.</span>
+          </p>
         </div>
-      </dl>
-      <p>
-        La durata è la stessa. Leggere lo stato o sincronizzare la
-        configurazione non rinnova questi contatti.
+      </div>
+      <p class="timeout-help">
+        La fermentazione continua. Modificare il timeout non riaccende un
+        dispositivo. Leggere lo stato o sincronizzare la configurazione non
+        rinnova questi contatti.
       </p>
-      <p>
-        Modificare il timeout non riaccende un dispositivo e non conclude una
-        fermentazione.
-      </p>
-    </aside>
-  </div>
+      <button class="refresh" type="submit" :disabled="saving || loading">
+        {{ saving ? 'Salvataggio…' : 'Salva impostazioni' }}
+      </button>
+    </form>
+    <p v-if="settings" aria-label="Timeout desiderato" class="timeout-current">
+      Timeout desiderato:
+      <strong
+        ><template v-if="settings.communication_timeout_seconds % 3600 === 0"
+          >{{ numbers.format(settings.communication_timeout_seconds / 3600) }}
+          {{ settings.communication_timeout_seconds === 3600 ? 'ora' : 'ore' }}
+          · </template
+        >{{ numbers.format(settings.communication_timeout_seconds) }} s</strong
+      >
+      · Revisione {{ settings.revision }}
+    </p>
+    <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
+    <p
+      v-if="notice"
+      class="operation-notice"
+      role="status"
+      aria-label="Esito salvataggio"
+    >
+      {{ notice }}
+    </p>
+  </section>
   <section
     v-if="settings"
     class="settings-sync"

@@ -188,22 +188,25 @@ def list_fermentations(
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
     status: Literal["active", "concluded"] | None = None,
+    sort: Literal["newest", "name"] = "newest",
 ) -> dict[str, object]:
     query: dict[str, Any] = {"status": status} if status else {}
     if q.strip():
         query["name"] = {"$regex": re.escape(q.strip()), "$options": "i"}
-    documents = list(
-        database(request)
-        .fermentations.find(query)
-        .sort([("status", 1), ("ended_at", -1), ("started_at", -1), ("_id", -1)])
-        .skip(offset)
-        .limit(limit + 1)
+    db = database(request)
+    order = (
+        [("name", 1), ("_id", 1)]
+        if sort == "name"
+        else [("status", 1), ("ended_at", -1), ("started_at", -1), ("_id", -1)]
     )
+    cursor = db.fermentations.find(query).sort(order)
+    if sort == "name":
+        cursor = cursor.collation({"locale": "it", "strength": 2})
+    documents = list(cursor.skip(offset).limit(limit + 1))
     return {
-        "fermentations": [
-            fermentation_summary(database(request), document) for document in documents[:limit]
-        ],
+        "fermentations": [fermentation_summary(db, document) for document in documents[:limit]],
         "next_offset": offset + limit if len(documents) > limit else None,
+        "total": db.fermentations.count_documents(query),
     }
 
 

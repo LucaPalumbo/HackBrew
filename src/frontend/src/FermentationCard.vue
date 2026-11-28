@@ -126,10 +126,11 @@ const temperatures = new Intl.NumberFormat('it-IT', {
       <span>{{
         fermentation.regulation
           ? regulationNames[fermentation.regulation.status]
-          : fermentation.control_mode === 'monitor_only' &&
-              fermentation.status === 'active'
-            ? 'Solo monitoraggio · nessuna regolazione'
-            : controlModeNames[fermentation.control_mode]
+          : fermentation.status === 'concluded'
+            ? 'Visualizza il riepilogo'
+            : fermentation.control_mode === 'monitor_only'
+              ? 'Solo monitoraggio · nessuna regolazione'
+              : controlModeNames[fermentation.control_mode]
       }}</span
       ><span v-if="fermentation.control_mode !== 'monitor_only'"
         >Fascia {{ fermentation.temperature_min }}–{{

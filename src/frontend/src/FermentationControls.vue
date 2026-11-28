@@ -69,8 +69,8 @@ async function endFermentation() {
   <section class="fermentation-panel" aria-label="Gestione fermentazione">
     <div class="fermentation-active">
       <div>
-        <p class="eyebrow">Fermentazione attiva</p>
-        <h2>{{ fermentation.name }}</h2>
+        <p class="eyebrow">Fine del ciclo</p>
+        <h2>Concludi la fermentazione</h2>
         <p class="fermentation-period">
           In corso · Avviata
           <time :datetime="fermentation.started_at">{{

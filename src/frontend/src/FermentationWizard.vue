@@ -30,7 +30,7 @@ const modeRoles: Record<ControlMode, Role[]> = {
   combined: ['combined'],
 }
 const step = ref(1)
-const titles = ['Nome e pillola', 'Regolazione', 'Riepilogo']
+const titles = ['Quale birra stai preparando?', 'Regolazione', 'Riepilogo']
 const heading = ref<HTMLElement | null>(null)
 const name = ref('')
 const pillId = ref('')
@@ -234,7 +234,7 @@ async function start() {
         :class="{ 'wizard-step-done': step > index + 1 }"
       >
         <span aria-hidden="true">{{ step > index + 1 ? '✓' : index + 1 }}</span
-        >{{ title }}
+        >{{ index === 0 ? 'Birra e pillola' : title }}
       </li>
     </ol>
     <form
@@ -252,7 +252,7 @@ async function start() {
             v-model="name"
             required
             autocomplete="off"
-            placeholder="Es. Prima IPA"
+            placeholder="Es. West Coast IPA"
             :disabled="saving || loading"
           />
         </div>
@@ -466,7 +466,7 @@ async function start() {
             saving || loading || (step === 1 && !availablePills.length)
           "
         >
-          Avanti
+          Continua
         </button>
         <button
           v-else

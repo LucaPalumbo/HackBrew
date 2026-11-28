@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import NavigationIcon from './NavigationIcon.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { capabilityNames, modeNames } from './thermalDevices'
 import type { Capability, ThermalDevice } from './thermalDevices'
 import { useLatestRequest } from './useLatestRequest'
 
-const emit = defineEmits<{ select: [identifier: string] }>()
+defineProps<{ showAdd: boolean; addTarget: HTMLElement | null }>()
+const emit = defineEmits<{
+  select: [identifier: string]
+  count: [total: number]
+}>()
 const devices = ref<ThermalDevice[]>([])
 const loaded = ref(false)
 const editor = ref(false)
@@ -71,6 +76,7 @@ async function load(background = false) {
         }
       }
       devices.value = payload.devices
+      emit('count', devices.value.length)
       loaded.value = true
     },
     background,
@@ -239,14 +245,7 @@ onUnmounted(() => {
 
 <template>
   <section class="thermal-registry" aria-label="Dispositivi termici">
-    <div class="pill-registry-heading">
-      <p>
-        {{
-          loaded
-            ? `${devices.length} ${devices.length === 1 ? 'dispositivo termico' : 'dispositivi termici'} nel registro`
-            : 'Il registro dei tuoi dispositivi termici'
-        }}
-      </p>
+    <Teleport v-if="showAdd && addTarget" :to="addTarget">
       <button
         ref="addButton"
         type="button"
@@ -254,10 +253,15 @@ onUnmounted(() => {
         :disabled="saving || loading"
         @click="edit(null, $event)"
       >
-        <span aria-hidden="true">＋ </span>Aggiungi dispositivo termico
+        <NavigationIcon name="plus" />Aggiungi dispositivo termico
       </button>
-    </div>
-    <button class="text-button" :disabled="loading || saving" @click="load()">
+    </Teleport>
+    <button
+      v-if="error"
+      class="text-button"
+      :disabled="loading || saving"
+      @click="load()"
+    >
       Aggiorna dispositivi termici
     </button>
     <p v-if="loading" role="status">Caricamento dispositivi termici…</p>
@@ -279,7 +283,9 @@ onUnmounted(() => {
           :aria-label="`Dispositivo termico ${device.name}`"
         >
           <header>
-            <span class="pill-symbol" aria-hidden="true">⌁</span>
+            <span class="pill-symbol" aria-hidden="true"
+              ><NavigationIcon name="devices"
+            /></span>
             <div>
               <h2>{{ device.name }}</h2>
               <p>{{ capabilityNames[device.capability] }}</p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NavigationIcon from './NavigationIcon.vue'
 import { computed, nextTick, onUnmounted, ref } from 'vue'
 import type { PillSnapshot } from './readings'
 import type { FermentationSummary } from './fermentations'
@@ -6,6 +7,8 @@ import { pillCommunication, type CommunicationClock } from './communication'
 
 type Identity = Pick<PillSnapshot, 'id' | 'name' | 'mac'>
 const props = defineProps<{
+  showAdd: boolean
+  addTarget: HTMLElement | null
   pills: PillSnapshot[]
   active: FermentationSummary[]
   ready: boolean
@@ -193,14 +196,7 @@ async function submit(action: 'save' | 'remove') {
 </script>
 
 <template>
-  <div class="pill-registry-heading">
-    <p>
-      {{
-        ready
-          ? `${pills.length} ${pills.length === 1 ? 'pillola' : 'pillole'} nel registro`
-          : 'Il registro delle tue pillole'
-      }}
-    </p>
+  <Teleport v-if="showAdd && addTarget" :to="addTarget">
     <button
       ref="addButton"
       type="button"
@@ -208,9 +204,9 @@ async function submit(action: 'save' | 'remove') {
       :disabled="saving || loading"
       @click="edit(null, $event)"
     >
-      <span aria-hidden="true">＋ </span>Aggiungi pillola
+      <NavigationIcon name="plus" />Aggiungi pillola
     </button>
-  </div>
+  </Teleport>
   <p v-if="error" class="error" role="alert">
     {{ error }}
     <button type="button" class="text-button" @click="emit('changed')">
@@ -235,7 +231,9 @@ async function submit(action: 'save' | 'remove') {
         :aria-label="`Pillola ${pill.name}`"
       >
         <header>
-          <span class="pill-symbol" aria-hidden="true">◉</span>
+          <span class="pill-symbol" aria-hidden="true"
+            ><NavigationIcon name="devices"
+          /></span>
           <div>
             <h2>{{ pill.name }}</h2>
             <p>Pillola Bluetooth</p>

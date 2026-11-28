@@ -21,12 +21,13 @@ def test_change_global_timeout_and_observe_device_confirmation(
         page.goto(str(api.base_url))
         page.get_by_role("link", name="Impostazioni", exact=True).click()
         expect(page.get_by_role("heading", name="Impostazioni", exact=True)).to_be_visible()
+        page.get_by_label("Unità del timeout").select_option("seconds")
         expect(page.get_by_label("Timeout di comunicazione (secondi)", exact=True)).to_have_value(
             "10800"
         )
         simulator.patch("/__simulation", json={"control_http_status": 503}).raise_for_status()
         page.get_by_label("Timeout di comunicazione (secondi)", exact=True).fill("2.5")
-        page.get_by_role("button", name="Salva timeout", exact=True).click()
+        page.get_by_role("button", name="Salva impostazioni", exact=True).click()
         expect(page.get_by_role("status", name="Esito salvataggio", exact=True)).to_contain_text(
             "salvato"
         )
@@ -39,6 +40,7 @@ def test_change_global_timeout_and_observe_device_confirmation(
         expect(device).to_contain_text("2,5 s")
         assert simulator.get("/api/v1/state").json()["accepted_command"] is None
         page.reload()
+        page.get_by_label("Unità del timeout").select_option("seconds")
         expect(page.get_by_label("Timeout di comunicazione (secondi)", exact=True)).to_have_value(
             "2.5"
         )
@@ -53,10 +55,11 @@ def test_failed_save_is_not_acknowledged_and_the_draft_can_be_retried(
     page: Page, api: httpx.Client
 ) -> None:
     page.goto(str(api.base_url) + "?page=settings")
+    page.get_by_label("Unità del timeout").select_option("seconds")
     field = page.get_by_label("Timeout di comunicazione (secondi)", exact=True)
     expect(field).to_have_value("10800")
     field.fill("0")
-    page.get_by_role("button", name="Salva timeout", exact=True).click()
+    page.get_by_role("button", name="Salva impostazioni", exact=True).click()
     expect(page.get_by_role("alert")).to_contain_text("durata positiva")
     field.fill("2.5")
     page.route(
@@ -67,13 +70,13 @@ def test_failed_save_is_not_acknowledged_and_the_draft_can_be_retried(
             else route.continue_()
         ),
     )
-    page.get_by_role("button", name="Salva timeout", exact=True).click()
+    page.get_by_role("button", name="Salva impostazioni", exact=True).click()
     expect(page.get_by_role("alert")).to_contain_text("salvataggio non è stato confermato")
     expect(page.get_by_role("status", name="Esito salvataggio", exact=True)).to_have_count(0)
     assert api.get("/api/settings").json()["communication_timeout_seconds"] == 10800
     page.unroute("**/api/settings")
     expect(field).to_have_value("2.5")
-    page.get_by_role("button", name="Salva timeout", exact=True).click()
+    page.get_by_role("button", name="Salva impostazioni", exact=True).click()
     expect(page.get_by_role("status", name="Esito salvataggio", exact=True)).to_contain_text(
         "salvato"
     )

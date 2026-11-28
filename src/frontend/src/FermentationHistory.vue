@@ -478,10 +478,28 @@ watch(
         class="detail-management"
       >
         <section
+          v-if="fermentation.control_mode === 'monitor_only'"
+          class="detail-regulation"
+        >
+          <p class="eyebrow">Controllo termico</p>
+          <h2>Regolazione</h2>
+          <p>Solo monitoraggio</p>
+          <p class="detail-info">
+            Solo monitoraggio: nessuna soglia o dispositivo termico richiesto.
+          </p>
+        </section>
+        <ThermalSettings
+          v-else
+          :key="fermentation.id"
+          :fermentation="fermentation"
+          @changed="settingsChanged"
+        />
+        <section
           class="detail-assignments"
           aria-label="Associazioni della fermentazione"
         >
-          <h2>Associazioni</h2>
+          <p class="eyebrow">Associazioni</p>
+          <h2>Equipaggiamento</h2>
           <p>Le associazioni sono quelle scelte all’avvio del ciclo.</p>
           <dl>
             <div>
@@ -506,16 +524,7 @@ watch(
               </dd>
             </div>
           </dl>
-          <p v-if="fermentation.control_mode === 'monitor_only'">
-            Solo monitoraggio: nessuna soglia o dispositivo termico richiesto.
-          </p>
         </section>
-        <ThermalSettings
-          v-if="fermentation.control_mode !== 'monitor_only'"
-          :key="fermentation.id"
-          :fermentation="fermentation"
-          @changed="settingsChanged"
-        />
         <FermentationControls
           v-if="fermentation.status === 'active'"
           :fermentation="fermentation"

@@ -37,7 +37,7 @@ export const measurements: Measurement[] = [
     unit: 'SG',
     scale: 'density',
     color: '#178780',
-    dash: [8, 3],
+    dash: [],
     marker: 'rect',
   },
   {

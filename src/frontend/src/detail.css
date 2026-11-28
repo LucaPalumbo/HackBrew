@@ -329,3 +329,55 @@
   width: 12px;
   flex-basis: 12px;
 }
+
+.detail-management {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.detail-management > section {
+  margin: 0;
+}
+.detail-management > .fermentation-panel {
+  grid-column: 2;
+}
+.detail-regulation {
+  padding: 26px;
+  border: 1px solid #e0e6e9;
+  border-radius: 9px;
+  background: white;
+}
+.detail-regulation h2,
+.detail-assignments h2 {
+  margin: 0 0 16px;
+  font-size: 19px;
+}
+.detail-assignments dl {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+.detail-assignments dl > div {
+  display: grid;
+  grid-template-columns: minmax(85px, 1fr) minmax(0, 1.6fr);
+  align-items: baseline;
+  gap: 10px;
+  border-bottom: 1px solid #e0e6e9;
+  padding: 10px 0;
+}
+.detail-assignments dd {
+  margin: 0;
+}
+.detail-info {
+  background: #e9f3f1;
+  border-radius: 6px;
+  padding: 16px;
+}
+@media (max-width: 900px) {
+  .detail-management {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail-management > .fermentation-panel {
+    grid-column: auto;
+  }
+}

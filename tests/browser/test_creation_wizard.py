@@ -29,13 +29,13 @@ def test_monitoring_wizard_preserves_choices_and_starts_only_from_review(
     api.post("/telemetry", json=gateway_lettura()).raise_for_status()
     page.set_viewport_size({"width": width, "height": 1000})
     page.goto(f"{api.base_url}?page=new")
-    expect(page.get_by_role("heading", name="Nome e pillola", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Quale birra stai preparando?", exact=True)).to_be_visible()
     expect(page.get_by_label("Modalità della fermentazione", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Avvia fermentazione", exact=True)).to_have_count(0)
     page.get_by_label("Nome della fermentazione", exact=True).fill("IPA guidata")
     page.get_by_label("Pillola della fermentazione", exact=True).select_option(pill["id"])
     screenshot(page, "identita", width)
-    page.get_by_role("button", name="Avanti", exact=True).click()
+    page.get_by_role("button", name="Continua", exact=True).click()
     expect(page.get_by_role("heading", name="Regolazione", exact=True)).to_be_visible()
     expect(page.get_by_label("Modalità della fermentazione", exact=True)).to_have_value(
         "monitor_only"
@@ -44,8 +44,8 @@ def test_monitoring_wizard_preserves_choices_and_starts_only_from_review(
     page.get_by_role("button", name="Indietro", exact=True).click()
     expect(page.get_by_label("Nome della fermentazione", exact=True)).to_have_value("IPA guidata")
     expect(page.get_by_label("Pillola della fermentazione", exact=True)).to_have_value(pill["id"])
-    page.get_by_role("button", name="Avanti", exact=True).click()
-    page.get_by_role("button", name="Avanti", exact=True).click()
+    page.get_by_role("button", name="Continua", exact=True).click()
+    page.get_by_role("button", name="Continua", exact=True).click()
     summary = page.get_by_role("region", name="Riepilogo della fermentazione", exact=True)
     expect(summary).to_contain_text("IPA guidata")
     expect(summary).to_contain_text(pill["mac"])
@@ -91,16 +91,16 @@ def test_thermal_choices_validate_the_inclusive_band_and_cancel_without_reservin
         page.goto(f"{api.base_url}?page=new")
         page.get_by_label("Nome della fermentazione", exact=True).fill("IPA corretta")
         page.get_by_label("Pillola della fermentazione", exact=True).select_option(pill["id"])
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         page.get_by_label("Modalità della fermentazione", exact=True).select_option("heating")
         page.get_by_label("Dispositivo di riscaldamento", exact=True).select_option(device["id"])
         for invalid in ("", "0", "4.01"):
             page.get_by_label("Isteresi (°C)", exact=True).fill(invalid)
-            page.get_by_role("button", name="Avanti", exact=True).click()
+            page.get_by_role("button", name="Continua", exact=True).click()
             expect(page.get_by_role("alert")).to_contain_text("isteresi positiva")
             expect(page.get_by_role("heading", name="Regolazione", exact=True)).to_be_visible()
         page.get_by_label("Isteresi (°C)", exact=True).fill("4")
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         summary = page.get_by_role("region", name="Riepilogo della fermentazione", exact=True)
         expect(summary).to_contain_text(device["name"])
         expect(summary).to_contain_text("18–22 °C")
@@ -111,7 +111,7 @@ def test_thermal_choices_validate_the_inclusive_band_and_cancel_without_reservin
             device["id"]
         )
         screenshot(page, "regolazione", width)
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         page.get_by_role("button", name="Annulla", exact=True).click()
         expect(page).to_have_url(str(api.base_url).rstrip("/") + "/")
         assert api.get("/api/fermentations/active").json()["fermentations"] == []
@@ -136,7 +136,7 @@ def test_switching_modes_sends_only_the_final_configuration(
         page.goto(f"{api.base_url}?page=new")
         page.get_by_label("Nome della fermentazione", exact=True).fill(name)
         page.get_by_label("Pillola della fermentazione", exact=True).select_option(pill["id"])
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         mode = page.get_by_label("Modalità della fermentazione", exact=True)
         mode.select_option("heating")
         page.get_by_label("Dispositivo di riscaldamento", exact=True).select_option(device["id"])
@@ -150,7 +150,7 @@ def test_switching_modes_sends_only_the_final_configuration(
                 device["id"]
             )
             expect(page.get_by_label("Isteresi (°C)", exact=True)).to_have_value("4")
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         expected = {"name": name.strip(), "pill_id": pill["id"], "control_mode": final_mode}
         if final_mode == "heating":
             expected.update(
@@ -184,8 +184,8 @@ def test_failed_start_preserves_review_and_can_be_retried(
     page.goto(f"{api.base_url}?page=new")
     page.get_by_label("Nome della fermentazione", exact=True).fill("IPA da riprovare")
     page.get_by_label("Pillola della fermentazione", exact=True).select_option(pill["id"])
-    page.get_by_role("button", name="Avanti", exact=True).click()
-    page.get_by_role("button", name="Avanti", exact=True).click()
+    page.get_by_role("button", name="Continua", exact=True).click()
+    page.get_by_role("button", name="Continua", exact=True).click()
 
     def fail_start(route: Route) -> None:
         if route.request.method != "POST":
@@ -237,13 +237,13 @@ def test_concurrent_device_reservation_keeps_choices_and_allows_correction(
         page.goto(f"{api.base_url}?page=new")
         page.get_by_label("Nome della fermentazione", exact=True).fill("IPA da conservare")
         page.get_by_label("Pillola della fermentazione", exact=True).select_option(pill["id"])
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         page.get_by_label("Modalità della fermentazione", exact=True).select_option("heating")
         page.get_by_label("Dispositivo di riscaldamento", exact=True).select_option(occupied["id"])
         page.get_by_label("Temperatura minima (°C)", exact=True).fill("17")
         page.get_by_label("Temperatura massima (°C)", exact=True).fill("21")
         page.get_by_label("Isteresi (°C)", exact=True).fill("1.5")
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         competitors = []
 
         def competing_start(route: Route) -> None:
@@ -284,8 +284,8 @@ def test_concurrent_device_reservation_keeps_choices_and_allows_correction(
         expect(page.get_by_label("Pillola della fermentazione", exact=True)).to_have_value(
             pill["id"]
         )
-        page.get_by_role("button", name="Avanti", exact=True).click()
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         page.get_by_role("button", name="Avvia fermentazione", exact=True).click()
         expect(
             page.get_by_role("heading", name="IPA da conservare", level=1, exact=True)
@@ -315,8 +315,8 @@ def test_pending_start_cannot_be_repeated_or_override_later_navigation(
     page.goto(f"{api.base_url}?page=new")
     page.get_by_label("Nome della fermentazione", exact=True).fill("IPA risposta lenta")
     page.get_by_label("Pillola della fermentazione", exact=True).select_option(pill["id"])
-    page.get_by_role("button", name="Avanti", exact=True).click()
-    page.get_by_role("button", name="Avanti", exact=True).click()
+    page.get_by_role("button", name="Continua", exact=True).click()
+    page.get_by_role("button", name="Continua", exact=True).click()
     held: list[tuple[Route, APIResponse]] = []
 
     def hold_response(route: Route) -> None:

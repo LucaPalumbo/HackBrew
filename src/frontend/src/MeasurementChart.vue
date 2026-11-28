@@ -173,6 +173,9 @@ function scales(): NonNullable<ChartOptions<'line'>['scales']> {
     },
     ...Object.fromEntries(
       measurementScales.map((scale) => {
+        const axisColor = measurements.find(
+          (metric) => metric.scale === scale.id,
+        )?.color
         const values = measurements.flatMap((metric, index) =>
           metric.scale === scale.id && visibility.value[index]
             ? points(metric).map((point) => point.y)
@@ -205,11 +208,12 @@ function scales(): NonNullable<ChartOptions<'line'>['scales']> {
             display:
               (!compact.value || graduatedScale.value === scale.id) &&
               scaleVisible(scale.id),
-            title: { display: true, text: scale.label },
+            title: { display: true, text: scale.label, color: axisColor },
             grid: {
               drawOnChartArea: scale.id === gridScale,
             },
             ticks: {
+              color: axisColor,
               includeBounds: false,
               maxTicksLimit: 8,
               callback: (value: string | number) => ticks.format(Number(value)),
@@ -256,7 +260,10 @@ onMounted(() => {
         clip: 0,
         pointStyle: metric.marker,
         pointRadius: (context) =>
-          (context.raw as CurvePoint | undefined)?.context ? 0 : 2.5,
+          (context.raw as CurvePoint | undefined)?.context ||
+          props.readings.length > 1
+            ? 0
+            : 2.5,
         pointHoverRadius: (context) =>
           (context.raw as CurvePoint | undefined)?.context ? 0 : 5,
         tension: 0,

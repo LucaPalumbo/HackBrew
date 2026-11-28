@@ -5,6 +5,7 @@ import {
   formatMeasurement,
   type MeasurementKey,
 } from './measurements'
+import NavigationIcon from './NavigationIcon.vue'
 import type { Reading } from './readings'
 import { useLatestRequest } from './useLatestRequest'
 
@@ -224,8 +225,8 @@ onUnmounted(() => {
   >
     <header>
       <div>
+        <p class="eyebrow">{{ fermentationName }}</p>
         <h2 :id="titleId" ref="heading" tabindex="-1">Dati grezzi</h2>
-        <p>{{ fermentationName }}</p>
       </div>
       <button
         ref="closeButton"
@@ -235,28 +236,30 @@ onUnmounted(() => {
         aria-label="Chiudi dati grezzi"
         @click="dialog?.close()"
       >
-        Chiudi
+        <NavigationIcon name="close" />
       </button>
     </header>
-    <label
-      >Ambito dei dati
-      <select
-        v-model="scope"
-        aria-label="Ambito dei dati"
-        @change="changeScope"
+    <div class="raw-toolbar">
+      <label
+        >Ambito dei dati
+        <select
+          v-model="scope"
+          aria-label="Ambito dei dati"
+          @change="changeScope"
+        >
+          <option value="period">Periodo del grafico</option>
+          <option value="all">Intera fermentazione</option>
+        </select>
+      </label>
+      <button
+        type="button"
+        class="refresh"
+        :aria-disabled="exporting"
+        @click="downloadCsv"
       >
-        <option value="period">Periodo del grafico</option>
-        <option value="all">Intera fermentazione</option>
-      </select>
-    </label>
-    <button
-      type="button"
-      class="text-button"
-      :aria-disabled="exporting"
-      @click="downloadCsv"
-    >
-      Scarica CSV
-    </button>
+        <NavigationIcon name="download" />Scarica CSV
+      </button>
+    </div>
     <p v-if="exporting" role="status">Preparazione CSV…</p>
     <p v-if="exportError" role="alert">{{ exportError }}</p>
     <p class="raw-period">
@@ -289,29 +292,6 @@ onUnmounted(() => {
     <p v-else-if="!readings.length" role="status">
       Nessuna lettura nell’ambito selezionato.
     </p>
-    <nav
-      v-if="!loading && !error && readings.length"
-      aria-label="Pagine dei dati grezzi"
-      class="history-navigation"
-    >
-      <button
-        type="button"
-        class="text-button"
-        :disabled="cursors.length === 1"
-        @click="newer"
-      >
-        Letture più recenti
-      </button>
-      <span>{{ readings.length }} letture mostrate</span>
-      <button
-        type="button"
-        class="text-button"
-        :disabled="!nextBefore"
-        @click="older"
-      >
-        Letture precedenti
-      </button>
-    </nav>
     <div
       v-if="!loading && !error && readings.length"
       ref="tableRegion"
@@ -363,60 +343,120 @@ onUnmounted(() => {
         </tbody>
       </table>
     </div>
+    <nav
+      v-if="!loading && !error && readings.length"
+      aria-label="Pagine dei dati grezzi"
+      class="history-navigation"
+    >
+      <button
+        type="button"
+        class="text-button"
+        :disabled="cursors.length === 1"
+        @click="newer"
+      >
+        Letture più recenti
+      </button>
+      <span>{{ readings.length }} letture mostrate</span>
+      <button
+        type="button"
+        class="text-button"
+        :disabled="!nextBefore"
+        @click="older"
+      >
+        Letture precedenti
+      </button>
+    </nav>
   </dialog>
 </template>
 
 <style scoped>
 .raw-dialog {
-  width: min(1100px, calc(100vw - 64px));
+  width: min(1140px, 92vw);
   max-width: none;
-  max-height: calc(100dvh - 64px);
+  max-height: 92dvh;
   border: 1px solid #dce3e7;
   border-radius: 12px;
-  padding: 24px;
+  padding: 28px;
   color: inherit;
   background: white;
+  box-shadow: 0 20px 80px #071c3c40;
 }
 .raw-dialog[open] {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 .raw-dialog::backdrop {
-  background: #17313c99;
+  background: #0a192c80;
 }
 header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 20px;
+  margin-bottom: 12px;
+}
+header .text-button {
+  border: 0;
+  background: transparent;
 }
 h2,
 p {
   margin: 0;
 }
-label {
+.raw-toolbar {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+}
+.raw-toolbar .refresh {
+  margin: 0;
+  width: auto;
+}
+header h2 {
+  font-size: 25px;
+  margin: 5px 0 0;
+}
+label {
+  display: grid;
+  min-width: min(100%, 240px);
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
 }
 select {
   font: inherit;
   padding: 10px;
-  border: 1px solid #b6c9bd;
+  border: 1px solid #e0e6e9;
   border-radius: 6px;
   background: white;
 }
 .readings-table {
   overflow: auto;
   min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+nav.history-navigation {
+  margin: 0;
+}
+table {
+  font-size: 11px;
 }
 th,
 td {
   white-space: nowrap;
+  padding: 12px 14px;
 }
 @media (max-width: 640px) {
+  .raw-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .raw-toolbar .refresh {
+    align-self: flex-start;
+  }
   .raw-dialog {
     margin: 0;
     width: 100vw;

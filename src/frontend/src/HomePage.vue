@@ -20,6 +20,7 @@ defineEmits<{ select: [id: string]; retry: [] }>()
 const suspended = computed(() =>
   props.active.find((cycle) => cycle.regulation?.status === 'suspended'),
 )
+const archiveCount = ref<number | null>(null)
 const recent = ref<FermentationSummary[]>([])
 const loaded = ref(false)
 const entries = computed(() =>
@@ -42,10 +43,14 @@ async function loadRecent() {
         { signal, cache: 'no-store' },
       )
       if (!response.ok) throw new Error('Recent fermentations unavailable')
-      return (await response.json()) as { fermentations: FermentationSummary[] }
+      return (await response.json()) as {
+        fermentations: FermentationSummary[]
+        total: number
+      }
     },
     (payload) => {
       recent.value = payload.fermentations
+      archiveCount.value = payload.total
       loaded.value = true
     },
     loaded.value,
@@ -54,7 +59,7 @@ async function loadRecent() {
 watch(
   () => [props.ready, props.active.length, props.revision],
   () => {
-    if (!props.ready || props.active.length) {
+    if (!props.ready) {
       invalidate()
       recent.value = []
       loaded.value = false
@@ -89,7 +94,7 @@ watch(
     }}
   </p>
   <section v-else aria-label="Fermentazioni">
-    <p v-if="recentError" class="error" role="alert">
+    <p v-if="recentError && !active.length" class="error" role="alert">
       {{ recentError }}
       <button type="button" class="text-button" @click="loadRecent">
         Riprova fermentazioni recenti
@@ -122,9 +127,15 @@ watch(
           <strong>{{ pills.length }}</strong
           ><span>pillole registrate</span>
         </div>
-        <a href="/?page=archive"
-          >Apri archivio <NavigationIcon name="arrow"
-        /></a>
+        <div class="home-archive-summary">
+          <template v-if="archiveCount !== null">
+            <strong>{{ archiveCount }}</strong
+            ><span>birre nell’archivio</span>
+          </template>
+          <a href="/?page=archive"
+            >Apri archivio <NavigationIcon name="arrow"
+          /></a>
+        </div>
       </div>
       <div class="home-section-heading">
         <h2>

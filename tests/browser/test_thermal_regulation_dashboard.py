@@ -32,7 +32,7 @@ def test_select_compatible_devices_and_observe_full_shutdown(
         page.goto(str(api.base_url) + "?page=new")
         page.get_by_label("Nome della fermentazione", exact=True).fill(name)
         page.get_by_label("Pillola della fermentazione", exact=True).select_option(pill["id"])
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         page.get_by_label("Modalità della fermentazione", exact=True).select_option(mode)
         if mode == "heating_cooling":
             field = page.get_by_label("Dispositivo di riscaldamento", exact=True)
@@ -61,11 +61,11 @@ def test_select_compatible_devices_and_observe_full_shutdown(
             active = simulators["both"]
             device = devices["both"]
         page.get_by_label("Temperatura minima (°C)", exact=True).fill("22")
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         expect(page.get_by_role("alert")).to_contain_text("Minimo")
         assert api.get("/api/fermentations/active").json()["fermentations"] == []
         page.get_by_label("Temperatura minima (°C)", exact=True).fill("18")
-        page.get_by_role("button", name="Avanti", exact=True).click()
+        page.get_by_role("button", name="Continua", exact=True).click()
         page.get_by_role("button", name="Avvia fermentazione", exact=True).click()
         expect(page.get_by_role("status", name="Esito operazione", exact=True)).to_contain_text(
             "avviata"
