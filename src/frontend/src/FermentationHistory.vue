@@ -54,7 +54,7 @@ const fermentation = ref<Fermentation | null>(null)
 const notFound = ref(false)
 const overviewReadings = ref<Reading[]>([])
 const latestReading = ref<Reading | null>(null)
-const chartAvailable = ref(false)
+const chartAvailable = computed(() => overviewReadings.value.length > 0)
 const window = ref<[number, number] | null>(null)
 const domain = ref<[number, number] | null>(null)
 const following = ref(true)
@@ -104,7 +104,7 @@ const rawSession = ref<{
   readings: Reading[]
 } | null>(null)
 function openRaw(event: MouseEvent) {
-  if (!props.identifier || !window.value || !domain.value) return
+  if (!props.identifier || !window.value || !chartAvailable.value) return
   rawOpener = event.currentTarget as HTMLButtonElement
   rawSession.value = {
     identifier: props.identifier,
@@ -143,13 +143,11 @@ async function load(background = false): Promise<boolean> {
         first + 0.001,
         detailPayload.latest_reading?.timestamp ?? first,
       )
-      const samples = detailPayload.latest_reading
-        ? await loadFermentationReadings(
-            identifier,
-            { to: detailPayload.latest_reading.timestamp },
-            signal,
-          )
-        : []
+      const samples = await loadFermentationReadings(
+        identifier,
+        { to: detailPayload.latest_reading?.timestamp ?? last },
+        signal,
+      )
       return {
         missing: false as const,
         detailPayload,
@@ -167,7 +165,6 @@ async function load(background = false): Promise<boolean> {
       fermentation.value = detailPayload.fermentation
       latestReading.value = detailPayload.latest_reading
       overviewReadings.value = samples
-      chartAvailable.value = detailPayload.latest_reading !== null
       domain.value = bounds
       if (following.value || !window.value) followLatest()
     },
@@ -206,7 +203,6 @@ watch(
       notFound.value = false
       latestReading.value = null
       overviewReadings.value = []
-      chartAvailable.value = false
       domain.value = null
       window.value = null
       following.value = true
@@ -293,7 +289,7 @@ watch(
         v-if="fermentation"
         type="button"
         class="detail-raw-button"
-        :disabled="!window || !domain"
+        :disabled="!window || !chartAvailable"
         @click="openRaw"
       >
         <NavigationIcon name="download" />Dati grezzi e CSV

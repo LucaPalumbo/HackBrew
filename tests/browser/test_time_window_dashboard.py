@@ -216,9 +216,13 @@ def test_overview_window_moves_without_changing_duration_and_clamps_to_bounds(
     selection.evaluate("element => element.scrollIntoView({block: 'center'})")
     box = selection.bounding_box()
     assert box is not None
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.85)
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    assert selection.evaluate(
+        "(element, [x, y]) => element.contains(document.elementFromPoint(x, y))", [x, y]
+    )
+    page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(box["x"] - 50, box["y"] + box["height"] * 0.85, steps=8)
+    page.mouse.move(box["x"] - 50, y, steps=8)
     page.mouse.up()
     expect(start).not_to_have_attribute("aria-valuenow", str(base + 36000))
     assert value(start) < base + 36000
@@ -237,7 +241,7 @@ def test_overview_window_moves_without_changing_duration_and_clamps_to_bounds(
     box = selection.bounding_box()
     assert box is not None
     selected_before_touch = page.get_by_label("Intervallo visualizzato").inner_text()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.85
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     assert selection.evaluate(
         "(element, [x, y]) => element.contains(document.elementFromPoint(x, y))", [x, y]
     )

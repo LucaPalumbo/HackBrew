@@ -961,7 +961,7 @@ onBeforeUnmount(() => {
   touch-action: none;
 }
 .p-chart-panel .p-brush-overlap .p-brush-handle {
-  height: 24px;
+  height: calc(50% - 8px);
 }
 .p-brush-overlap .p-brush-handle:first-of-type {
   top: 25%;
@@ -985,10 +985,10 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
 }
 .p-brush-overlap .p-brush-handle:first-of-type::before {
-  top: 100%;
+  top: calc(100% + 4px);
 }
 .p-brush-overlap .p-brush-handle:last-of-type::before {
-  top: 0;
+  top: -4px;
 }
 
 @media (max-width: 600px) {

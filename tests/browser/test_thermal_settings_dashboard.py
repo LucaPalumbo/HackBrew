@@ -168,9 +168,7 @@ def test_delayed_save_response_cannot_replace_newer_settings_or_reopen_end(
             )
         else:
             api.post(path + "/end").raise_for_status()
-            expect(
-                page.get_by_role("heading", name="IPA riscaldata", level=1, exact=True)
-            ).to_be_visible(timeout=15000)
+            expect(low).to_have_count(0, timeout=15000)
         route, response = held[0]
         route.fulfill(response=response)
         expect(

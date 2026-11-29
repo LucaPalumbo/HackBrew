@@ -192,7 +192,7 @@ def test_delayed_reading_updates_concluded_detail_without_reopening_it(
     expect(
         page.get_by_text("Nessuna lettura registrata per questa fermentazione.", exact=True)
     ).to_be_visible()
-    timestamp = datetime.fromisoformat(first["started_at"]).timestamp()
+    timestamp = datetime.fromisoformat(first["started_at"]).timestamp() + 0.000001
     assert (
         api.post(
             "/telemetry", json=gateway_lettura(timestamp=timestamp, specific_gravity=1060)

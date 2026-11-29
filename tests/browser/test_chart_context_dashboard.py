@@ -58,7 +58,11 @@ def test_curve_crosses_an_empty_window_without_inventing_readings(
     dialog = open_raw_readings(page)
     expect(dialog.get_by_text("Nessuna lettura in questo intervallo.")).to_be_visible()
     page.keyboard.press("Escape")
+    expect(page.get_by_role("button", name="Dati grezzi e CSV", exact=True)).to_be_focused()
+    lower_bound = interval.get_attribute("aria-valuemin")
+    assert lower_bound is not None
     interval.press("Home")
+    expect(interval).to_have_attribute("aria-valuenow", lower_bound)
     expect(canvas).to_be_visible()
     assert trace_bounds(canvas, [228, 146, 68])[0] < full_width * 0.2
 
