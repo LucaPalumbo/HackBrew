@@ -426,16 +426,16 @@ onUnmounted(() => {
             {{ edited ? 'Modifica dispositivo' : 'Registra un dispositivo' }}
           </h2>
           <button
-            class="text-button"
+            class="pill-editor-close"
             type="button"
             aria-label="Chiudi editor dispositivo termico"
             :disabled="saving"
             @click="cancelEdit"
           >
-            ×
+            <NavigationIcon name="close" />
           </button>
         </header>
-        <form class="fermentation-form" @submit.prevent="submit()">
+        <form @submit.prevent="submit()">
           <div>
             <label for="thermal-name">Nome del dispositivo termico</label
             ><input
@@ -476,7 +476,7 @@ onUnmounted(() => {
               spellcheck="false"
             />
           </div>
-          <p class="metric-caption">
+          <p>
             Usa l’indirizzo HTTP(S) raggiungibile dal server, senza credenziali.
             Il salvataggio e la verifica non accendono il dispositivo. Cambiando
             indirizzo occorre verificare il nuovo collegamento.

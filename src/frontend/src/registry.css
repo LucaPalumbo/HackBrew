@@ -41,7 +41,7 @@
 }
 .pill-registry-layout {
   display: grid;
-  gap: 24px;
+  gap: 20px;
   align-items: start;
 }
 .pill-with-editor {
@@ -61,15 +61,13 @@
   background: white;
   min-width: 0;
 }
-.pill-card header,
-.pill-editor header {
+.pill-card header {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
 }
-.pill-card h2,
-.pill-editor h2 {
+.pill-card h2 {
   margin: 0;
   font-size: 17px;
   font-weight: 650;
@@ -172,12 +170,35 @@
 .app-main .pill-remove {
   color: #aa493c;
 }
+.pill-editor {
+  position: sticky;
+  top: 20px;
+  padding: 26px;
+}
 .pill-editor header {
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.pill-editor h2 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+.pill-editor-close {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 .pill-editor form {
   display: grid;
-  gap: 22px;
+  gap: 20px;
 }
 .pill-editor label {
   display: block;
@@ -185,24 +206,33 @@
   font-size: 13px;
   font-weight: 600;
 }
-.pill-editor input {
+.pill-editor input,
+.pill-editor select {
   width: 100%;
   min-width: 0;
-  padding: 12px;
-  border: 1px solid #c9d4da;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #e0e6e9;
   border-radius: 6px;
   background: white;
   font: inherit;
   color: #20313b;
 }
-.pill-editor input:read-only {
+.pill-editor input:focus-visible,
+.pill-editor select:focus-visible {
+  outline: 3px solid #64b8c9;
+  outline-offset: 3px;
+}
+.pill-editor input:read-only,
+.pill-editor input:disabled,
+.pill-editor select:disabled {
   background: #f5f6f8;
-  color: #627580;
+  opacity: 0.65;
 }
 .pill-editor p {
   margin: 0;
   font-size: 12px;
-  line-height: 1.7;
+  line-height: 1.65;
   color: #74828b;
 }
 .pill-editor .error {
@@ -213,6 +243,23 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+.pill-editor .pill-editor-actions {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+}
+.pill-editor .pill-editor-actions button {
+  width: auto;
+  margin: 0;
+  padding: 9px 13px;
+  border-radius: 7px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.pill-editor .pill-editor-actions .text-button {
+  border-color: #e0e6e9;
+  background: white;
 }
 .pill-empty {
   text-align: center;
@@ -235,11 +282,12 @@
   font-size: 28px;
   overflow-wrap: anywhere;
 }
-@media (max-width: 1100px) {
+@media (max-width: 900px) {
   .pill-with-editor {
     grid-template-columns: 1fr;
   }
   .pill-editor {
+    position: static;
     grid-row: 1;
   }
 }
@@ -250,9 +298,11 @@
   .device-tabs button {
     font-size: 13px;
   }
-  .pill-card,
-  .pill-editor {
+  .pill-card {
     padding: 20px 16px;
+  }
+  .pill-editor {
+    padding: 22px 18px;
   }
   .pill-card header {
     gap: 9px;
@@ -294,7 +344,7 @@
   .pill-card footer button {
     padding: 10px;
   }
-  .pill-editor-actions .refresh {
+  .end-confirmation .pill-editor-actions .refresh {
     width: auto;
     margin-top: 0;
   }

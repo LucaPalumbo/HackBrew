@@ -42,7 +42,9 @@ def test_manage_device_and_keep_historic_identity(
         expect(card.get_by_role("button", name="Modifica", exact=True)).to_be_enabled()
         card.get_by_role("button", name="Modifica", exact=True).click()
         editor = page.get_by_role("region", name="Modifica dispositivo termico", exact=True)
-        expect(editor.get_by_label("Funzioni del dispositivo", exact=True)).to_be_disabled()
+        capability = editor.get_by_label("Funzioni del dispositivo", exact=True)
+        expect(capability).to_be_disabled()
+        expect(capability).to_have_css("min-height", "42px")
         editor.get_by_label("Nome del dispositivo termico", exact=True).fill("Fascia nuova")
         editor.get_by_label("Indirizzo HTTP", exact=True).fill("http://thermal-heating:1")
         if directory := os.environ.get("HACKBREW_SCREENSHOT_DIR"):

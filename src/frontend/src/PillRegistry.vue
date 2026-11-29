@@ -321,12 +321,12 @@ async function submit(action: 'save' | 'remove') {
         <h2>{{ edited ? 'Rinomina pillola' : 'Registra una pillola' }}</h2>
         <button
           type="button"
-          class="text-button"
+          class="pill-editor-close"
           aria-label="Chiudi editor"
           :disabled="saving"
           @click="cancelEdit"
         >
-          ×
+          <NavigationIcon name="close" />
         </button>
       </header>
       <form novalidate @submit.prevent="submit('save')">
@@ -368,13 +368,6 @@ async function submit(action: 'save' | 'remove') {
         <p v-if="editorError" class="error" role="alert">{{ editorError }}</p>
         <div class="pill-editor-actions">
           <button
-            type="button"
-            class="text-button"
-            :disabled="saving"
-            @click="cancelEdit"
-          >
-            Annulla</button
-          ><button
             class="refresh"
             type="submit"
             :disabled="saving || loading || !editable"
@@ -386,6 +379,14 @@ async function submit(action: 'save' | 'remove') {
                   ? 'Salva nome'
                   : 'Registra pillola'
             }}
+          </button>
+          <button
+            type="button"
+            class="text-button"
+            :disabled="saving"
+            @click="cancelEdit"
+          >
+            Annulla
           </button>
         </div>
       </form>
