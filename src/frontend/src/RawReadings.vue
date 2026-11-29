@@ -2,7 +2,9 @@
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { formatMeasurement, measurements } from './measurements'
 import NavigationIcon from './NavigationIcon.vue'
+import { loadFermentationReadings } from './fermentationReadings'
 import type { Reading } from './readings'
+import { useLatestRequest } from './useLatestRequest'
 
 const props = defineProps<{
   identifier: string
@@ -17,6 +19,12 @@ const titleId = useId()
 const scope = ref<'window' | 'all'>('window')
 const page = ref(0)
 const pageSize = 10
+const {
+  loading: exporting,
+  error: exportError,
+  run: exportReadings,
+  invalidate: clearExport,
+} = useLatestRequest('Impossibile scaricare il CSV. Riprova.')
 const labels = [
   'Temperatura',
   'Densità',
@@ -49,6 +57,7 @@ const visible = computed(() =>
 )
 watch(scope, () => {
   page.value = 0
+  clearExport()
 })
 
 function csvRow(values: (string | number | boolean | null)[]) {
@@ -59,6 +68,21 @@ function csvRow(values: (string | number | boolean | null)[]) {
   )
 }
 function downloadCsv() {
+  const last = props.readings.at(-1)?.timestamp
+  if (props.pill || last === undefined) {
+    saveCsv(rows.value)
+    return
+  }
+  const bounds =
+    scope.value === 'window'
+      ? { from: props.range[0], to: props.range[1] }
+      : { to: last }
+  void exportReadings(
+    (signal) => loadFermentationReadings(props.identifier, bounds, signal),
+    saveCsv,
+  )
+}
+function saveCsv(readings: Reading[]) {
   const contents = [
     csvRow([
       'timestamp',
@@ -69,7 +93,7 @@ function downloadCsv() {
       'pill_mac',
     ]),
   ]
-  for (const reading of rows.value) {
+  for (const reading of readings) {
     contents.push(
       csvRow([
         reading.timestamp,
@@ -167,11 +191,15 @@ onUnmounted(() => {
         type="button"
         class="raw-export"
         aria-label="Scarica CSV"
+        :disabled="exporting"
         @click="downloadCsv"
       >
-        <NavigationIcon name="download" />Scarica CSV ({{ rows.length }})
+        <NavigationIcon name="download" />{{
+          exporting ? 'Preparazione CSV…' : `Scarica CSV (${rows.length})`
+        }}
       </button>
     </div>
+    <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
     <p class="raw-help">
       Tutte le metriche ricevute. Il CSV contiene ogni lettura del periodo,
       anche quelle nelle altre pagine.

@@ -17,9 +17,36 @@ const props = defineProps<{
   connected: boolean
 }>()
 defineEmits<{ select: [id: string]; retry: [] }>()
-const suspended = computed(() =>
-  props.active.find((cycle) => cycle.regulation?.status === 'suspended'),
-)
+function communicationFor(cycle: FermentationSummary) {
+  return pillCommunication(
+    props.pills.find((pill) => pill.id === cycle.pill_id),
+    props.clock,
+    props.connected,
+  )
+}
+const warning = computed(() => {
+  const suspended = props.active.find(
+    (cycle) => cycle.regulation?.status === 'suspended',
+  )
+  if (suspended) {
+    return {
+      cycle: suspended,
+      message:
+        suspended.regulation?.reason ??
+        'Regolazione sospesa. Controlla lo stato dei dispositivi.',
+    }
+  }
+  const timedOut = props.active.find(
+    (cycle) => communicationFor(cycle) === 'timed_out',
+  )
+  if (timedOut) {
+    return {
+      cycle: timedOut,
+      message: 'Pillola non raggiungibile. Timeout di comunicazione superato.',
+    }
+  }
+  return null
+})
 const archiveCount = ref<number | null>(null)
 const recent = ref<FermentationSummary[]>([])
 const loaded = ref(false)
@@ -101,19 +128,16 @@ watch(
       </button>
     </p>
     <aside
-      v-if="suspended"
+      v-if="warning"
       class="home-alert"
       aria-label="Fermentazione da controllare"
     >
       <span class="home-alert-mark" aria-hidden="true">!</span>
       <div>
-        <strong>{{ suspended.name }} richiede attenzione</strong>
-        <p>
-          Regolazione sospesa. Controlla la comunicazione e lo stato dei
-          dispositivi.
-        </p>
+        <strong>{{ warning.cycle.name }} richiede attenzione</strong>
+        <p>{{ warning.message }}</p>
       </div>
-      <button type="button" @click="$emit('select', suspended.id)">
+      <button type="button" @click="$emit('select', warning.cycle.id)">
         Controlla <NavigationIcon name="arrow" />
       </button>
     </aside>
@@ -150,13 +174,7 @@ watch(
         <li v-for="cycle in entries" :key="cycle.id">
           <FermentationCard
             :fermentation="cycle"
-            :communication="
-              pillCommunication(
-                pills.find((pill) => pill.id === cycle.pill_id),
-                clock,
-                connected,
-              )
-            "
+            :communication="communicationFor(cycle)"
             @select="$emit('select', $event)"
           />
         </li></ul

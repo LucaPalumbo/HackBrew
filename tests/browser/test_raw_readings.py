@@ -5,7 +5,7 @@ from datetime import datetime
 
 import httpx
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Route, expect
 
 from tests.payloads import fermentation_payload, gateway_lettura
 
@@ -43,6 +43,14 @@ def test_raw_readings_paginate_the_scope_and_restore_the_chart(
     expect(period).to_have_value("window")
     expect(table.get_by_role("columnheader")).to_have_count(8)
     expect(table.get_by_role("row")).to_have_count(8)
+    if width == 390:
+        with page.expect_download() as download:
+            dialog.get_by_role("button", name="Scarica CSV", exact=True).click()
+        with download.value.path().open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        assert [float(row["timestamp"]) for row in rows] == [
+            base + index * 600 for index in range(18, 25)
+        ]
 
     period.select_option("all")
     expect(table.get_by_role("row")).to_have_count(11)
@@ -81,3 +89,57 @@ def test_raw_readings_paginate_the_scope_and_restore_the_chart(
     expect(opener).to_be_focused()
     expect(battery).to_have_attribute("aria-pressed", "true")
     expect(chart.get_by_label("Intervallo visualizzato")).to_have_text(interval)
+
+
+def test_csv_retries_after_a_failed_page_and_preserves_the_full_sample_data(
+    page: Page, api: httpx.Client
+) -> None:
+    cycle = api.post("/api/fermentations", json=fermentation_payload(api, "CSV completo")).json()[
+        "fermentation"
+    ]
+    base = datetime.fromisoformat(cycle["started_at"]).timestamp() + 1.123456
+    for index in range(202):
+        data = gateway_lettura(
+            timestamp=base + max(index - 2, 0) * 30,
+            specific_gravity=1049.125 + index / 4096,
+        )
+        if index == 1:
+            del data["accel_y"]
+        api.post("/telemetry", json=data).raise_for_status()
+    readings_url = f"/api/fermentations/{cycle['id']}/readings"
+    newest = api.get(readings_url).json()
+    older = api.get(readings_url, params={"before": newest["next_before"]}).json()
+    expected = older["readings"] + newest["readings"]
+    assert len(expected) == 202
+    assert expected[1]["timestamp"] == expected[2]["timestamp"] == base
+    page.goto(f"{api.base_url}?fermentation={cycle['id']}")
+    page.get_by_role("button", name="Dati grezzi e CSV del grafico").click()
+    dialog = page.get_by_role("dialog", name="Dati grezzi")
+    dialog.get_by_role("combobox", name="Periodo").select_option("all")
+    save = dialog.get_by_role("button", name="Scarica CSV", exact=True)
+    pattern = f"**{readings_url}?*before=*"
+
+    def fail_page(route: Route) -> None:
+        route.fulfill(status=503, json={})
+
+    page.route(pattern, fail_page)
+    downloads: list[str] = []
+    page.on("download", lambda download: downloads.append(download.suggested_filename))
+    save.click()
+    expect(dialog.get_by_role("alert")).to_have_text("Impossibile scaricare il CSV. Riprova.")
+    assert not downloads
+    page.unroute(pattern)
+    with page.expect_download() as download:
+        save.click()
+    with download.value.path().open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == len(expected)
+    for row, reading in zip(rows, expected, strict=True):
+        assert row.keys() == reading.keys()
+        for key, value in reading.items():
+            if isinstance(value, bool):
+                assert row[key] == str(value).lower()
+            elif isinstance(value, (int, float)):
+                assert float(row[key]) == value
+            else:
+                assert row[key] == (value if value is not None else "")

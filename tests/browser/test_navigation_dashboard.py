@@ -164,9 +164,11 @@ def test_home_expires_the_last_confirmed_contact_offline_and_recovers(
     pill = api.post("/api/pills", json={"name": "Pillola", "mac": "AA:BB:CC:DD:EE:FF"}).json()[
         "pill"
     ]
-    api.post(
-        "/api/fermentations", json={"name": "IPA offline", "pill_id": pill["id"]}
-    ).raise_for_status()
+    cycle = (
+        api.post("/api/fermentations", json={"name": "IPA offline", "pill_id": pill["id"]})
+        .raise_for_status()
+        .json()["fermentation"]
+    )
     api.post(
         "/telemetry",
         json=gateway_lettura(timestamp=datetime.now(UTC).timestamp(), specific_gravity=1050),
@@ -179,6 +181,8 @@ def test_home_expires_the_last_confirmed_contact_offline_and_recovers(
     expect(page.get_by_label("Collegamento live")).to_contain_text("Riconnessione automatica")
     page.clock.fast_forward(31000)
     expect(card).to_contain_text("Ultima comunicazione confermata oltre il timeout")
+    warning = page.get_by_role("complementary", name="Fermentazione da controllare")
+    expect(warning).to_have_count(0)
     expect(card).to_contain_text("1.050")
     api.post(
         "/telemetry",
@@ -189,3 +193,8 @@ def test_home_expires_the_last_confirmed_contact_offline_and_recovers(
     expect(card).to_contain_text("1.040", timeout=10000)
     expect(card).to_contain_text("Ultima lettura disponibile")
     expect(card.get_by_text("Ultima comunicazione confermata oltre il timeout")).to_have_count(0)
+    api.patch("/api/settings", json={"communication_timeout_seconds": 0.01}).raise_for_status()
+    expect(warning).to_contain_text("IPA offline richiede attenzione")
+    expect(warning).to_contain_text("Pillola non raggiungibile")
+    warning.get_by_role("button", name="Controlla", exact=True).click()
+    expect(page).to_have_url(f"{str(api.base_url).rstrip('/')}/?fermentation={cycle['id']}")

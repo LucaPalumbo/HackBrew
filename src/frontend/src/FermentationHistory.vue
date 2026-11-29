@@ -13,6 +13,7 @@ import {
   type Fermentation,
   type FermentationTab,
 } from './fermentations'
+import { loadFermentationReadings } from './fermentationReadings'
 import { capabilityNames } from './thermalDevices'
 import type { Reading } from './readings'
 import { useLatestRequest } from './useLatestRequest'
@@ -142,25 +143,13 @@ async function load(background = false): Promise<boolean> {
         first + 0.001,
         detailPayload.latest_reading?.timestamp ?? first,
       )
-      const samples: Reading[] = []
-      let cursor: string | null = null
-      do {
-        const period = new URLSearchParams({
-          limit: '200',
-          from_timestamp: String(first),
-          to_timestamp: String(last),
-        })
-        if (cursor) period.set('before', cursor)
-        const response = await fetch(
-          `/api/fermentations/${encodeURIComponent(identifier)}/readings?${period}`,
-          options,
-        )
-        if (!response.ok) throw new Error('Period unavailable')
-        const page: { readings: Reading[]; next_before: string | null } =
-          await response.json()
-        samples.unshift(...page.readings)
-        cursor = page.next_before
-      } while (cursor)
+      const samples = detailPayload.latest_reading
+        ? await loadFermentationReadings(
+            identifier,
+            { to: detailPayload.latest_reading.timestamp },
+            signal,
+          )
+        : []
       return {
         missing: false as const,
         detailPayload,
