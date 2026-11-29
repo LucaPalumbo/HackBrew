@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { Reading } from './readings'
-defineProps<{ reading: Reading; showBattery: boolean }>()
+defineProps<{ reading: Reading; showBattery: boolean; precise?: boolean }>()
 const dates = new Intl.DateTimeFormat('it-IT', {
   dateStyle: 'medium',
   timeStyle: 'medium',
 })
+const numbers = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 6 })
 const temperatures = new Intl.NumberFormat('it-IT', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -24,7 +25,9 @@ const temperatures = new Intl.NumberFormat('it-IT', {
       <section class="metric detail-temperature" aria-label="Temperatura">
         <h3>Temperatura</h3>
         <p class="metric-value">
-          <span>{{ temperatures.format(reading.temperature) }}</span
+          <span>{{
+            (precise ? numbers : temperatures).format(reading.temperature)
+          }}</span
           ><span class="metric-unit">°C</span>
         </p>
       </section>
@@ -42,7 +45,11 @@ const temperatures = new Intl.NumberFormat('it-IT', {
       >
         <h3>Batteria pillola</h3>
         <p class="metric-value">
-          <span>{{ reading.battery.toFixed(0) }}</span
+          <span>{{
+            precise
+              ? numbers.format(reading.battery)
+              : reading.battery.toFixed(0)
+          }}</span
           ><span class="metric-unit">%</span>
         </p>
       </section>

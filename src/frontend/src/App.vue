@@ -152,10 +152,8 @@ const diagnosticPillId = ref(
 function selectDiagnostic(identifier: string) {
   navigate('diagnostics', identifier)
 }
-const diagnosticReading = computed(
-  () =>
-    pills.value.find((pill) => pill.id === diagnosticPillId.value)?.reading ??
-    null,
+const diagnosticPill = computed(() =>
+  pills.value.find((pill) => pill.id === diagnosticPillId.value),
 )
 const activeFermentations = ref<FermentationSummary[]>([])
 const selectedId = ref(
@@ -173,14 +171,11 @@ function restoreSelection() {
   selectedId.value =
     new URLSearchParams(window.location.search).get('fermentation') || null
 }
-const reading = diagnosticReading
+const reading = computed(() => diagnosticPill.value?.reading ?? null)
 const isLoading = ref(false)
 const hasSnapshot = ref(false)
 const diagnosticMissing = computed(
-  () =>
-    hasSnapshot.value &&
-    !!diagnosticPillId.value &&
-    !pills.value.some((pill) => pill.id === diagnosticPillId.value),
+  () => hasSnapshot.value && !!diagnosticPillId.value && !diagnosticPill.value,
 )
 const error = ref('')
 const connection = ref<'connecting' | 'live' | 'reconnecting'>('connecting')
@@ -506,54 +501,17 @@ onUnmounted(() => {
             <NavigationIcon name="back" />Torna alle pillole
           </a>
           <div class="page-heading">
-            <p class="eyebrow">Pillola · Diagnostica</p>
+            <p class="eyebrow">
+              {{ diagnosticPill?.available ? 'Pillola libera' : 'Pillola' }} ·
+              Diagnostica
+            </p>
             <h1>
-              {{
-                pills.find((pill) => pill.id === diagnosticPillId)?.name ??
-                'Diagnostica delle pillole'
-              }}
+              {{ diagnosticPill?.name ?? 'Diagnostica delle pillole' }}
             </h1>
             <p class="description">
               Ultime letture ricevute, anche senza una fermentazione associata.
             </p>
           </div>
-          <button
-            class="refresh"
-            type="button"
-            :disabled="isLoading"
-            @click="loadLatest"
-          >
-            {{ isLoading ? 'Aggiornamento…' : 'Aggiorna lettura' }}
-          </button>
-          <div v-if="pills.length" class="diagnostic-selection">
-            <label for="diagnostic-pill">Pillola diagnostica</label
-            ><select
-              id="diagnostic-pill"
-              v-model="diagnosticPillId"
-              @change="selectDiagnostic(diagnosticPillId)"
-            >
-              <option
-                v-if="diagnosticMissing"
-                :value="diagnosticPillId"
-                disabled
-              >
-                Pillola non disponibile
-              </option>
-              <option v-for="pill in pills" :key="pill.id" :value="pill.id">
-                {{ pill.name }} · {{ pill.mac }}
-              </option>
-            </select>
-          </div>
-          <p
-            class="data-status"
-            :class="{
-              stale: dataStatus === 'Timeout di comunicazione superato',
-            }"
-            role="status"
-            aria-label="Stato dei dati"
-          >
-            {{ dataStatus }}
-          </p>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <section v-if="diagnosticMissing" class="empty">
             <h2>Pillola non disponibile</h2>
@@ -566,8 +524,10 @@ onUnmounted(() => {
             >
           </section>
           <PillDiagnostics
-            v-else-if="reading"
-            :pill="pills.find((pill) => pill.id === diagnosticPillId)!"
+            v-else-if="diagnosticPill && reading"
+            :key="diagnosticPill.id"
+            :pill="diagnosticPill"
+            :revision="historyRevision"
           />
           <section v-else-if="hasSnapshot && !error" class="empty">
             <h2>In attesa della prima lettura</h2>
@@ -577,8 +537,47 @@ onUnmounted(() => {
             <a href="/?page=devices" @click="follow($event, 'devices')"
               >Gestisci dispositivi</a
             >
-          </section></template
-        >
+          </section>
+          <div class="diagnostic-controls">
+            <button
+              class="refresh"
+              type="button"
+              :disabled="isLoading"
+              @click="loadLatest"
+            >
+              {{ isLoading ? 'Aggiornamento…' : 'Aggiorna lettura' }}
+            </button>
+            <div v-if="pills.length" class="diagnostic-selection">
+              <label for="diagnostic-pill">Pillola diagnostica</label
+              ><select
+                id="diagnostic-pill"
+                v-model="diagnosticPillId"
+                @change="selectDiagnostic(diagnosticPillId)"
+              >
+                <option
+                  v-if="diagnosticMissing"
+                  :value="diagnosticPillId"
+                  disabled
+                >
+                  Pillola non disponibile
+                </option>
+                <option v-for="pill in pills" :key="pill.id" :value="pill.id">
+                  {{ pill.name }} · {{ pill.mac }}
+                </option>
+              </select>
+            </div>
+            <p
+              class="data-status"
+              :class="{
+                stale: dataStatus === 'Timeout di comunicazione superato',
+              }"
+              role="status"
+              aria-label="Stato dei dati"
+            >
+              {{ dataStatus }}
+            </p>
+          </div>
+        </template>
       </main>
     </div>
   </div>

@@ -117,8 +117,7 @@
 .pill-assignment {
   margin: 8px 0 10px;
 }
-.pill-assignment a,
-.pill-card footer a {
+.pill-assignment a {
   color: #215a61;
 }
 .pill-card-metrics {
@@ -159,13 +158,22 @@
   padding-top: 14px;
 }
 .pill-card footer a {
-  margin-right: auto;
-  padding: 10px 0;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #e0e6e9;
+  border-radius: 7px;
+  background: white;
+  color: #20313b;
+  text-decoration: none;
 }
+.pill-card footer a:hover {
+  border-color: #215a61;
+}
+.pill-card footer a,
 .pill-card footer button {
   padding: 7px 10px;
   font-size: 11px;
+  line-height: 1.4;
 }
 .app-main .pill-remove {
   color: #aa493c;
@@ -270,13 +278,6 @@
   font-size: 13px;
   line-height: 1.7;
 }
-.pill-diagnostic-grid .metric {
-  min-width: 0;
-}
-.pill-diagnostic-grid .metric-value {
-  font-size: 28px;
-  overflow-wrap: anywhere;
-}
 @media (max-width: 900px) {
   .pill-with-editor {
     grid-template-columns: 1fr;
@@ -336,6 +337,7 @@
   .pill-card footer {
     gap: 8px;
   }
+  .pill-card footer a,
   .pill-card footer button {
     padding: 10px;
   }

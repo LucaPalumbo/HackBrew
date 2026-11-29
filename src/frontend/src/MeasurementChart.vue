@@ -27,6 +27,7 @@ const props = defineProps<{
   range?: [number, number]
   following?: boolean
   concluded?: boolean
+  overviewLabel?: string
 }>()
 const emit = defineEmits<{
   range: [start: number, end: number]
@@ -506,7 +507,7 @@ onBeforeUnmount(() => {
       }}</span>
     </div>
     <div v-if="bounds" class="p-overview-label">
-      <span>Densità · intera fermentazione</span
+      <span>{{ overviewLabel ?? 'Densità · intera fermentazione' }}</span>
       ><span>Trascina la finestra o i bordi</span>
     </div>
     <div

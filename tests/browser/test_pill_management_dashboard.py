@@ -51,6 +51,7 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     card.get_by_role("link", name="Esplora letture", exact=True).click()
     expect(page).to_have_url(f"{str(api.base_url).rstrip('/')}/?page=diagnostics&pill={pill['id']}")
     expect(page.get_by_label("Pillola diagnostica", exact=True)).to_have_value(pill["id"])
+    expect(page.get_by_label("Anteprima densità: 1 lettura", exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="Velocità densità", exact=True)).to_contain_text("-2,5")
     expect(page.get_by_role("region", name="Accelerazione X", exact=True)).to_contain_text("-0,25")
     assert api.get("/api/fermentations/active").json()["fermentations"] == []
@@ -58,6 +59,10 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     cycle = api.post(
         "/api/fermentations", json={"name": "Birra precedente", "pill_id": pill["id"]}
     ).json()["fermentation"]
+    api.post(
+        "/telemetry",
+        json=gateway_lettura(timestamp=datetime.now(UTC).timestamp(), specific_gravity=1045),
+    ).raise_for_status()
     api.post(
         "/telemetry",
         json=gateway_lettura(timestamp=datetime.now(UTC).timestamp(), specific_gravity=1040),
@@ -76,6 +81,9 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     page.get_by_role("navigation", name="Navigazione principale").get_by_role(
         "link", name="Dispositivi", exact=True
     ).click()
+    card.get_by_role("link", name="Esplora letture", exact=True).click()
+    expect(page.get_by_label("Anteprima densità: 2 letture", exact=True)).to_be_visible()
+    page.get_by_role("link", name="Torna alle pillole", exact=True).click()
     card.get_by_role("button", name="Rinomina", exact=True).click()
     expect(page.get_by_label("MAC Bluetooth", exact=True)).to_have_attribute("readonly", "")
     page.get_by_label("Nome della pillola", exact=True).fill("Pillola rinominata")

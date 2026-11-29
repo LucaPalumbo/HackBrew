@@ -7,6 +7,7 @@ import type { Reading } from './readings'
 const props = defineProps<{
   identifier: string
   fermentationName: string
+  pill?: boolean
   range: [number, number]
   readings: Reading[]
 }>()
@@ -157,7 +158,9 @@ onUnmounted(() => {
         Periodo
         <select v-model="scope">
           <option value="window">Intervallo del grafico</option>
-          <option value="all">Intera fermentazione</option>
+          <option value="all">
+            {{ pill ? 'Tutte le letture disponibili' : 'Intera fermentazione' }}
+          </option>
         </select>
       </label>
       <button
@@ -174,7 +177,11 @@ onUnmounted(() => {
       anche quelle nelle altre pagine.
     </p>
     <div class="raw-table" tabindex="0" aria-label="Scorri le letture storiche">
-      <table aria-label="Letture della fermentazione">
+      <table
+        :aria-label="
+          pill ? 'Letture della pillola' : 'Letture della fermentazione'
+        "
+      >
         <thead>
           <tr>
             <th scope="col">Data e ora</th>
