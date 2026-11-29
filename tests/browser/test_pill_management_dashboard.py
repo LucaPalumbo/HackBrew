@@ -89,9 +89,10 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     if directory := os.environ.get("HACKBREW_SCREENSHOT_DIR"):
         page.screenshot(path=Path(directory) / f"pill-registry-{width}.png", full_page=True)
     card.get_by_role("button", name="Rimuovi", exact=True).click()
-    confirmation = page.get_by_role("dialog", name="Rimuovi pillola", exact=True)
+    confirmation = page.get_by_role("group", name="Rimuovi pillola", exact=True)
     expect(confirmation).to_contain_text("Pillola rinominata")
-    expect(confirmation).to_contain_text("AA:BB:CC:DD:EE:FF")
+    expect(card).to_contain_text("AA:BB:CC:DD:EE:FF")
+    expect(page.get_by_role("dialog")).to_have_count(0)
     confirmation.get_by_role("button", name="Annulla", exact=True).click()
     expect(confirmation).not_to_be_visible()
     expect(card.get_by_role("button", name="Rimuovi", exact=True)).to_be_focused()
@@ -131,7 +132,7 @@ def test_late_assignment_conflict_preserves_editor_or_confirmation_and_allows_re
         action = editor.get_by_role("button", name="Salva nome", exact=True)
     else:
         card.get_by_role("button", name="Rimuovi", exact=True).click()
-        editor = page.get_by_role("dialog", name="Rimuovi pillola", exact=True)
+        editor = page.get_by_role("group", name="Rimuovi pillola", exact=True)
         action = editor.get_by_role("button", name="Conferma rimozione", exact=True)
     method = "PATCH" if operation == "rename" else "DELETE"
     competitors: list[str] = []
@@ -200,7 +201,7 @@ def test_failed_registry_change_keeps_input_and_can_be_retried(
         page.get_by_label("Nome della pillola", exact=True).fill("Nome conservato")
     else:
         card.get_by_role("button", name="Rimuovi", exact=True).click()
-        editor = page.get_by_role("dialog", name="Rimuovi pillola", exact=True)
+        editor = page.get_by_role("group", name="Rimuovi pillola", exact=True)
         action = editor.get_by_role("button", name="Conferma rimozione", exact=True)
     method = "PATCH" if operation == "rename" else "DELETE"
     failed = False

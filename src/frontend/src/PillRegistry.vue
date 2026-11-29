@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import NavigationIcon from './NavigationIcon.vue'
+import RegistryRemoval from './RegistryRemoval.vue'
 import { computed, nextTick, onUnmounted, ref } from 'vue'
 import type { PillSnapshot } from './readings'
 import type { FermentationSummary } from './fermentations'
@@ -30,11 +31,11 @@ const saving = ref(false)
 const editorError = ref('')
 const removalError = ref('')
 const notice = ref('')
-const removal = ref<Identity | null>(null)
-const confirmation = ref<HTMLDialogElement | null>(null)
+const removal = ref<PillSnapshot | null>(null)
 const nameField = ref<HTMLInputElement | null>(null)
 const addButton = ref<HTMLButtonElement | null>(null)
 let trigger: HTMLButtonElement | null = null
+let removalTrigger: HTMLButtonElement | null = null
 let controller: AbortController | undefined
 onUnmounted(() => controller?.abort())
 const editable = computed(
@@ -45,6 +46,13 @@ const editable = computed(
 const removable = computed(() =>
   props.pills.some((pill) => pill.id === removal.value?.id && pill.available),
 )
+// Keep the pending card in place if live data removes it before the request is acknowledged.
+const displayedPills = computed(() => {
+  const pending = removal.value
+  if (pending && !props.pills.some((pill) => pill.id === pending.id))
+    return [...props.pills, pending]
+  return props.pills
+})
 const temperatures = new Intl.NumberFormat('it-IT', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -87,6 +95,7 @@ function follow(
 }
 function edit(pill: PillSnapshot | null, event: MouseEvent) {
   if (saving.value) return
+  removal.value = null
   trigger = event.currentTarget as HTMLButtonElement
   edited.value = pill ? { id: pill.id, name: pill.name, mac: pill.mac } : null
   name.value = pill?.name ?? ''
@@ -108,17 +117,20 @@ function cancelEdit() {
 }
 function requestRemoval(pill: PillSnapshot, event: MouseEvent) {
   if (saving.value) return
-  trigger = event.currentTarget as HTMLButtonElement
-  removal.value = { id: pill.id, name: pill.name, mac: pill.mac }
+  removalTrigger = event.currentTarget as HTMLButtonElement
+  removal.value = pill
   removalError.value = ''
   notice.value = ''
-  confirmation.value?.showModal()
 }
 function cancelRemoval() {
   if (saving.value) return
-  confirmation.value?.close()
   removal.value = null
-  restoreFocus()
+  void nextTick(() => {
+    const button = removalTrigger
+    const target =
+      button?.isConnected && !button.disabled ? button : addButton.value
+    target?.focus()
+  })
 }
 function failure(detail: unknown) {
   if (typeof detail === 'string') return detail
@@ -141,13 +153,14 @@ async function submit(action: 'save' | 'remove') {
   const error = removing ? removalError : editorError
   error.value = ''
   notice.value = ''
-  if (removing && !removal.value) return
+  if (removing && !removable.value) return
   if (!removing && (!name.value.trim() || !mac.value.trim())) {
     error.value = 'Inserisci nome e MAC Bluetooth della pillola.'
     return
   }
   const identifier = removing ? removal.value?.id : edited.value?.id
   const chosenName = removing ? removal.value?.name : name.value.trim()
+  if (!removing) removal.value = null
   saving.value = true
   controller = new AbortController()
   const signal = controller.signal
@@ -178,13 +191,13 @@ async function submit(action: 'save' | 'remove') {
     }
     notice.value = `Pillola “${removing ? chosenName : payload.pill?.name}” ${removing ? 'rimossa dal registro' : identifier ? 'rinominata' : 'registrata'}.`
     if (removing) {
-      confirmation.value?.close()
       removal.value = null
     } else {
       editor.value = false
     }
     emit('changed')
-    restoreFocus()
+    if (removing) void nextTick(() => addButton.value?.focus())
+    else restoreFocus()
   } catch {
     if (!signal.aborted)
       error.value =
@@ -225,7 +238,7 @@ async function submit(action: 'save' | 'remove') {
   <div class="pill-registry-layout" :class="{ 'pill-with-editor': editor }">
     <div class="pill-card-list">
       <section
-        v-for="pill in pills"
+        v-for="pill in displayedPills"
         :key="pill.id"
         class="pill-card"
         :aria-label="`Pillola ${pill.name}`"
@@ -279,7 +292,21 @@ async function submit(action: 'save' | 'remove') {
             }}</time></template
           >
         </p>
-        <footer>
+        <RegistryRemoval
+          v-if="removal?.id === pill.id"
+          label="Rimuovi pillola"
+          :name="pill.name"
+          :saving="saving"
+          :unavailable="
+            removable
+              ? undefined
+              : 'La pillola non è più disponibile per la rimozione.'
+          "
+          :error="removalError"
+          @confirm="submit('remove')"
+          @cancel="cancelRemoval"
+        />
+        <footer v-show="removal?.id !== pill.id">
           <a
             v-if="pill.available"
             :href="`/?page=diagnostics&pill=${encodeURIComponent(pill.id)}`"
@@ -305,7 +332,7 @@ async function submit(action: 'save' | 'remove') {
         </footer>
       </section>
       <section
-        v-if="ready && !loading && !pills.length && !error"
+        v-if="ready && !loading && !displayedPills.length && !error"
         class="pill-empty"
       >
         <h2>Il registro è vuoto</h2>
@@ -392,42 +419,4 @@ async function submit(action: 'save' | 'remove') {
       </form>
     </section>
   </div>
-  <dialog
-    ref="confirmation"
-    class="end-confirmation"
-    aria-labelledby="pill-removal-title"
-    @cancel.prevent="cancelRemoval"
-  >
-    <h2 id="pill-removal-title">Rimuovi pillola</h2>
-    <p>Rimuovere “{{ removal?.name }}” dal registro operativo?</p>
-    <p>
-      <code>{{ removal?.mac }}</code>
-    </p>
-    <p>
-      Letture e fermentazioni precedenti rimangono conservate. Una nuova
-      registrazione esplicita dello stesso MAC recupererà la stessa identità.
-    </p>
-    <p v-if="removal && !removable" class="error" role="status">
-      La pillola non è più disponibile per la rimozione.
-    </p>
-    <p v-if="removalError" class="error" role="alert">{{ removalError }}</p>
-    <div class="confirmation-actions">
-      <button
-        type="button"
-        class="text-button"
-        autofocus
-        :disabled="saving"
-        @click="cancelRemoval"
-      >
-        Annulla</button
-      ><button
-        type="button"
-        class="refresh"
-        :disabled="saving || !removable"
-        @click="submit('remove')"
-      >
-        {{ saving ? 'Rimozione…' : 'Conferma rimozione' }}
-      </button>
-    </div>
-  </dialog>
 </template>

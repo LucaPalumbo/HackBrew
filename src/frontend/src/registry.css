@@ -240,14 +240,9 @@
 }
 .pill-editor-actions {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.pill-editor .pill-editor-actions {
-  justify-content: flex-start;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .pill-editor .pill-editor-actions button {
   width: auto;
@@ -344,8 +339,46 @@
   .pill-card footer button {
     padding: 10px;
   }
-  .end-confirmation .pill-editor-actions .refresh {
-    width: auto;
-    margin-top: 0;
-  }
+}
+
+.registry-removal {
+  padding: 16px;
+  border-radius: 6px;
+  background: #e9f3f1;
+  color: #215a61;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.registry-removal p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.registry-removal p + p {
+  margin-top: 8px;
+}
+.registry-removal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.registry-removal-actions button {
+  padding: 9px 13px;
+  border: 1px solid #e0e6e9;
+  border-radius: 7px;
+  background: white;
+  color: #20313b;
+  font-size: 14px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.registry-removal-actions .registry-removal-confirm {
+  border-color: #eacfc4;
+  background: #fff4ef;
+  color: #a94f40;
+}
+.registry-removal-actions button:disabled {
+  opacity: 0.42;
+  cursor: default;
 }
