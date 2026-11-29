@@ -130,7 +130,7 @@ def test_detail_tabs_preserve_period_and_manage_real_thermal_settings(
         management.press("Home")
         expect(trend).to_be_focused()
         expect(trend).to_have_attribute("aria-selected", "true")
-        page.get_by_role("button", name="Ingrandisci", exact=True).click()
+        page.get_by_role("slider", name="Fine intervallo", exact=True).press("ArrowLeft")
         period = page.get_by_label("Intervallo visualizzato", exact=True).inner_text()
         management.click()
         trend.click()

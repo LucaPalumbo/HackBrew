@@ -4,7 +4,6 @@ import MeasurementChart from './MeasurementChart.vue'
 import RawReadings from './RawReadings.vue'
 import NavigationIcon from './NavigationIcon.vue'
 import ReadingSummary from './ReadingSummary.vue'
-import TimeNavigator from './TimeNavigator.vue'
 import FermentationControls from './FermentationControls.vue'
 import ThermalRegulationStatus from './ThermalRegulationStatus.vue'
 import ThermalSettings from './ThermalSettings.vue'
@@ -16,7 +15,6 @@ import {
 } from './fermentations'
 import { capabilityNames } from './thermalDevices'
 import type { Reading } from './readings'
-import type { ChartContext } from './chartCurve'
 import { useLatestRequest } from './useLatestRequest'
 
 const props = defineProps<{
@@ -53,9 +51,7 @@ const notice = ref('')
 const detailSection = ref<HTMLElement | null>(null)
 const fermentation = ref<Fermentation | null>(null)
 const notFound = ref(false)
-const chartReadings = ref<Reading[]>([])
 const overviewReadings = ref<Reading[]>([])
-const chartContext = ref<ChartContext>({})
 const latestReading = ref<Reading | null>(null)
 const chartAvailable = ref(false)
 const window = ref<[number, number] | null>(null)
@@ -69,19 +65,24 @@ function selectRange(start: number, end: number) {
   const left = Math.max(low, Math.min(start, high - width))
   window.value = [left, left + width]
   following.value = false
-  void load()
 }
 function preset(hours: number | null) {
   if (!domain.value) return
-  selectRange(
-    hours === null ? domain.value[0] : domain.value[1] - hours * 3600,
-    domain.value[1],
-  )
+  liveWidth = hours === null ? null : hours * 3600
+  followLatest()
 }
 function backToLive() {
   liveWidth = window.value ? window.value[1] - window.value[0] : null
+  followLatest()
+}
+function followLatest() {
+  if (!domain.value) return
+  const [first, last] = domain.value
+  window.value = [
+    liveWidth === null ? first : Math.max(first, last - liveWidth),
+    last,
+  ]
   following.value = true
-  void load()
 }
 const { loading, error, run, invalidate, refresh } = useLatestRequest(
   'Non è stato possibile recuperare lo storico. Riprova.',
@@ -94,25 +95,26 @@ let loadedLive = props.live
 const backPage = computed(() =>
   fermentation.value?.status === 'concluded' ? 'archive' : 'home',
 )
-const rawButton = ref<HTMLButtonElement>()
+let rawOpener: HTMLButtonElement | undefined
 const rawSession = ref<{
   identifier: string
   name: string
   range: [number, number]
-  bounds: [number, number]
+  readings: Reading[]
 } | null>(null)
-function openRaw() {
+function openRaw(event: MouseEvent) {
   if (!props.identifier || !window.value || !domain.value) return
+  rawOpener = event.currentTarget as HTMLButtonElement
   rawSession.value = {
     identifier: props.identifier,
     name: fermentation.value?.name ?? 'Fermentazione',
     range: [...window.value],
-    bounds: [...domain.value],
+    readings: overviewReadings.value,
   }
 }
 function closeRaw() {
   rawSession.value = null
-  void nextTick(() => rawButton.value?.focus())
+  void nextTick(() => rawOpener?.focus())
 }
 
 async function load(background = false): Promise<boolean> {
@@ -140,9 +142,6 @@ async function load(background = false): Promise<boolean> {
         first + 0.001,
         detailPayload.latest_reading?.timestamp ?? first,
       )
-      const selected: [number, number] = following.value
-        ? [liveWidth === null ? first : Math.max(first, last - liveWidth), last]
-        : (window.value ?? [first, last])
       const samples: Reading[] = []
       let cursor: string | null = null
       do {
@@ -162,19 +161,10 @@ async function load(background = false): Promise<boolean> {
         samples.unshift(...page.readings)
         cursor = page.next_before
       } while (cursor)
-      const contextResponse = await fetch(
-        `/api/fermentations/${encodeURIComponent(identifier)}/chart-context?${new URLSearchParams({ from_timestamp: String(selected[0]), to_timestamp: String(selected[1]) })}`,
-        options,
-      )
-      if (!contextResponse.ok) throw new Error('Chart context unavailable')
-      const { context }: { context: ChartContext } =
-        await contextResponse.json()
       return {
-        context,
         missing: false as const,
         detailPayload,
         samples,
-        selected,
         bounds: [first, last] as [number, number],
       }
     },
@@ -184,18 +174,13 @@ async function load(background = false): Promise<boolean> {
         fermentation.value = null
         return
       }
-      const { detailPayload, samples, selected, bounds } = result
+      const { detailPayload, samples, bounds } = result
       fermentation.value = detailPayload.fermentation
       latestReading.value = detailPayload.latest_reading
       overviewReadings.value = samples
-      chartReadings.value = samples.filter(
-        (reading) =>
-          reading.timestamp >= selected[0] && reading.timestamp <= selected[1],
-      )
-      chartContext.value = result.context
       chartAvailable.value = detailPayload.latest_reading !== null
-      window.value = selected
       domain.value = bounds
+      if (following.value || !window.value) followLatest()
     },
     background,
   )
@@ -231,9 +216,7 @@ watch(
       fermentation.value = null
       notFound.value = false
       latestReading.value = null
-      chartReadings.value = []
       overviewReadings.value = []
-      chartContext.value = {}
       chartAvailable.value = false
       domain.value = null
       window.value = null
@@ -319,7 +302,6 @@ watch(
       </div>
       <button
         v-if="fermentation"
-        ref="rawButton"
         type="button"
         class="detail-raw-button"
         :disabled="!window || !domain"
@@ -386,61 +368,31 @@ watch(
         tabindex="0"
         class="detail-trend"
       >
-        <div class="detail-chart-column">
+        <MeasurementChart
+          v-if="domain && window && chartAvailable"
+          :readings="overviewReadings"
+          :bounds="domain"
+          :range="window"
+          :following="following"
+          :concluded="fermentation.status === 'concluded'"
+          @range="selectRange"
+          @preset="preset"
+          @live="backToLive"
+          @raw="openRaw"
+        />
+        <section v-else class="detail-chart-column">
           <div class="detail-chart-heading">
             <p class="eyebrow">L'evoluzione della birra</p>
             <h2>Andamento</h2>
           </div>
-          <TimeNavigator
-            v-if="domain && window && chartAvailable"
-            :minimum="domain[0]"
-            :maximum="domain[1]"
-            :start="window[0]"
-            :end="window[1]"
-            :following="following"
-            :readings="overviewReadings"
-            @range="selectRange"
-            @preset="preset"
-            @live="backToLive"
-          />
-          <MeasurementChart
-            v-if="domain && window && chartAvailable"
-            :readings="chartReadings"
-            :context="chartContext"
-            :range="window"
-            @range="selectRange"
-          />
-          <section
-            v-else-if="fermentation.status === 'active' && !loading && !error"
-            class="empty"
-          >
-            <h2>In attesa della prima lettura della fermentazione</h2>
-            <p>Il grafico apparirà alla prima lettura.</p>
-          </section>
-          <p
-            v-if="
-              fermentation.status === 'concluded' &&
-              !chartAvailable &&
-              !loading &&
-              !error
-            "
-          >
-            Nessuna lettura registrata per questa fermentazione.
-          </p>
-          <p
-            v-if="
-              domain &&
-              !chartReadings.length &&
-              chartAvailable &&
-              !loading &&
-              !error
-            "
-            role="status"
-          >
-            Nessuna lettura nel periodo selezionato. Gli eventuali segmenti
-            collegano acquisizioni esterne all’intervallo.
-          </p>
-        </div>
+          <template v-if="!loading && !error">
+            <section v-if="fermentation.status === 'active'" class="empty">
+              <h2>In attesa della prima lettura della fermentazione</h2>
+              <p>Il grafico apparirà alla prima lettura.</p>
+            </section>
+            <p v-else>Nessuna lettura registrata per questa fermentazione.</p>
+          </template>
+        </section>
         <aside
           class="detail-last-reading"
           aria-label="Riepilogo della fermentazione"
@@ -544,7 +496,7 @@ watch(
         :identifier="rawSession.identifier"
         :fermentation-name="rawSession.name"
         :range="rawSession.range"
-        :bounds="rawSession.bounds"
+        :readings="rawSession.readings"
         @close="closeRaw"
       />
     </template>

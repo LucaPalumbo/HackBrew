@@ -1,103 +1,54 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
-import {
-  measurements,
-  formatMeasurement,
-  type MeasurementKey,
-} from './measurements'
+import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { formatMeasurement, measurements } from './measurements'
 import NavigationIcon from './NavigationIcon.vue'
 import type { Reading } from './readings'
-import { useLatestRequest } from './useLatestRequest'
 
 const props = defineProps<{
   identifier: string
   fermentationName: string
   range: [number, number]
-  bounds: [number, number]
+  readings: Reading[]
 }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
-const heading = ref<HTMLHeadingElement>()
-const closeButton = ref<HTMLButtonElement>()
-const retryButton = ref<HTMLButtonElement>()
-const tableRegion = ref<HTMLDivElement>()
 const titleId = useId()
-const readings = ref<Reading[]>([])
-const latest = computed(() => readings.value.at(-1))
-function rawValue(reading: Reading, key: MeasurementKey) {
-  const value = reading[key]
-  return value == null ? 'Non disponibile' : formatMeasurement(value, key)
-}
-const scope = ref<'period' | 'all'>('period')
-const selected = computed(() =>
-  scope.value === 'period' ? props.range : props.bounds,
+const scope = ref<'window' | 'all'>('window')
+const page = ref(0)
+const pageSize = 10
+const labels = [
+  'Temperatura',
+  'Densità',
+  'Batteria',
+  'Velocità',
+  'Accelerometro X',
+  'Accelerometro Y',
+  'Accelerometro Z',
+]
+const dates = new Intl.DateTimeFormat('it-IT', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+const rows = computed(() =>
+  scope.value === 'all'
+    ? props.readings
+    : props.readings.filter(
+        (reading) =>
+          reading.timestamp >= props.range[0] &&
+          reading.timestamp <= props.range[1],
+      ),
 )
-const cursors = ref<Array<string | null>>([null])
-const nextBefore = ref<string | null>(null)
-let requestedBefore: string | null = null
-let requestedDirection: 'refresh' | 'older' | 'newer' = 'refresh'
-function changeScope() {
-  cursors.value = [null]
-  nextBefore.value = null
-  void load(null, 'refresh')
-}
-function older() {
-  if (nextBefore.value) void load(nextBefore.value, 'older')
-}
-function newer() {
-  if (cursors.value.length > 1)
-    void load(cursors.value[cursors.value.length - 2], 'newer')
-}
-const { loading, error, run } = useLatestRequest(
-  'Non è stato possibile recuperare i dati grezzi. Riprova.',
+const pages = computed(() =>
+  Math.max(1, Math.ceil(rows.value.length / pageSize)),
 )
-const previousOverflow = document.body.style.overflow
-function trapFocus(event: KeyboardEvent) {
-  if (event.key !== 'Tab') return
-  const controls = dialog.value?.querySelectorAll<HTMLElement>(
-    'button:not([disabled]), select, [tabindex="0"]',
-  )
-  const first = controls?.[0],
-    last = controls?.[controls.length - 1]
-  if (
-    event.shiftKey &&
-    (document.activeElement === first ||
-      document.activeElement === heading.value)
-  ) {
-    event.preventDefault()
-    last?.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first?.focus()
-  }
-}
-async function fetchPage(
-  [from, to]: [number, number],
-  before: string | null,
-  signal: AbortSignal,
-) {
-  const query = new URLSearchParams({
-    limit: '200',
-    from_timestamp: String(from),
-    to_timestamp: String(to),
-  })
-  if (before) query.set('before', before)
-  const response = await fetch(
-    `/api/fermentations/${encodeURIComponent(props.identifier)}/readings?${query}`,
-    { signal, cache: 'no-store' },
-  )
-  if (!response.ok) throw new Error('Raw readings unavailable')
-  return (await response.json()) as {
-    readings: Reading[]
-    next_before: string | null
-  }
-}
-
-const {
-  loading: exporting,
-  error: exportError,
-  run: runExport,
-} = useLatestRequest('Non è stato possibile scaricare il CSV. Riprova.')
+const visible = computed(() =>
+  rows.value.slice(page.value * pageSize, (page.value + 1) * pageSize),
+)
+watch(scope, () => {
+  page.value = 0
+})
 
 function csvRow(values: (string | number | boolean | null)[]) {
   return (
@@ -106,109 +57,71 @@ function csvRow(values: (string | number | boolean | null)[]) {
       .join(',') + '\r\n'
   )
 }
-
 function downloadCsv() {
-  if (exporting.value) return
-  const range = selected.value
-  void runExport(
-    async (signal) => {
-      const header = csvRow([
-        'timestamp',
-        ...measurements.map((metric) => metric.key),
-        'valid',
-        'received_at',
-        'pill_id',
-        'pill_mac',
-      ])
-      const pages: string[] = []
-      let before: string | null = null
-      do {
-        const page = await fetchPage(range, before, signal)
-        pages.unshift(
-          page.readings
-            .map((reading) =>
-              csvRow([
-                reading.timestamp,
-                ...measurements.map((metric) => reading[metric.key]),
-                reading.valid,
-                reading.received_at,
-                reading.pill_id,
-                reading.pill_mac,
-              ]),
-            )
-            .join(''),
-        )
-        before = page.next_before
-      } while (before)
-      return new Blob([header, ...pages], { type: 'text/csv;charset=utf-8' })
-    },
-    (csv) => {
-      const url = URL.createObjectURL(csv)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `letture-${props.identifier}.csv`
-      link.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    },
-  )
-}
-
-async function load(
-  before: string | null = requestedBefore,
-  direction: 'refresh' | 'older' | 'newer' = requestedDirection,
-) {
-  const focusOrigin = document.activeElement
-  const keepFocus =
-    focusOrigin instanceof HTMLButtonElement &&
-    focusOrigin !== closeButton.value &&
-    dialog.value?.contains(focusOrigin)
-  let pendingFocus: HTMLHeadingElement | undefined
-  const canRestoreFocus = () => {
-    const current = document.activeElement
-    return (
-      dialog.value?.open &&
-      (current === document.body ||
-        current === dialog.value ||
-        current === focusOrigin ||
-        current === pendingFocus)
+  const contents = [
+    csvRow([
+      'timestamp',
+      ...measurements.map((metric) => metric.key),
+      'valid',
+      'received_at',
+      'pill_id',
+      'pill_mac',
+    ]),
+  ]
+  for (const reading of rows.value) {
+    contents.push(
+      csvRow([
+        reading.timestamp,
+        ...measurements.map((metric) => reading[metric.key]),
+        reading.valid,
+        reading.received_at,
+        reading.pill_id,
+        reading.pill_mac,
+      ]),
     )
   }
-  requestedBefore = before
-  requestedDirection = direction
-  readings.value = []
-  const request = run(
-    (signal) => fetchPage(selected.value, before, signal),
-    (result) => {
-      readings.value = result.readings
-      nextBefore.value = result.next_before
-      if (direction === 'older') cursors.value.push(before)
-      if (direction === 'newer') cursors.value.pop()
-      requestedDirection = 'refresh'
-    },
+  const url = URL.createObjectURL(
+    new Blob(contents, { type: 'text/csv;charset=utf-8' }),
   )
-  if (keepFocus) {
-    await nextTick()
-    if (canRestoreFocus()) {
-      pendingFocus = heading.value
-      pendingFocus?.focus({ preventScroll: true })
-    }
-  }
-  const accepted = await request
-  if (keepFocus && (accepted || error.value)) {
-    await nextTick()
-    if (canRestoreFocus()) {
-      const target =
-        (error.value ? retryButton.value : tableRegion.value) ??
-        closeButton.value
-      target?.focus({ preventScroll: true })
-    }
-  }
-  return accepted
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `letture-${props.identifier}.csv`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+function readingDetails(reading: Reading) {
+  return `${new Date(reading.timestamp * 1000).toISOString()} · Unix: ${reading.timestamp}\nRicezione: ${reading.received_at}\nPillola: ${reading.pill_id} · ${reading.pill_mac}`
+}
+function closeOnBackdrop(event: MouseEvent) {
+  const box = dialog.value?.getBoundingClientRect()
+  if (
+    box &&
+    (event.clientX < box.left ||
+      event.clientX > box.right ||
+      event.clientY < box.top ||
+      event.clientY > box.bottom)
+  )
+    dialog.value?.close()
+}
+function trapFocus(event: KeyboardEvent) {
+  if (event.key !== 'Tab') return
+  const controls = dialog.value?.querySelectorAll<HTMLElement>(
+    'button:not([disabled]), select, [tabindex="0"]',
+  )
+  const first = controls?.[0]
+  const last = controls?.[controls.length - 1]
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last?.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first?.focus()
+  }
+}
+const previousOverflow = document.body.style.overflow
 onMounted(() => {
   dialog.value?.showModal()
   document.body.style.overflow = 'hidden'
-  void load()
 })
 onUnmounted(() => {
   document.body.style.overflow = previousOverflow
@@ -221,17 +134,17 @@ onUnmounted(() => {
     class="raw-dialog"
     :aria-labelledby="titleId"
     @close="emit('close')"
+    @click.self="closeOnBackdrop"
     @keydown="trapFocus"
   >
     <header>
       <div>
-        <p class="eyebrow">{{ fermentationName }}</p>
-        <h2 :id="titleId" ref="heading" tabindex="-1">Dati grezzi</h2>
+        <span class="eyebrow">{{ fermentationName }}</span>
+        <h2 :id="titleId">Dati grezzi</h2>
       </div>
       <button
-        ref="closeButton"
         type="button"
-        class="text-button"
+        class="raw-close"
         autofocus
         aria-label="Chiudi dati grezzi"
         @click="dialog?.close()"
@@ -240,132 +153,85 @@ onUnmounted(() => {
       </button>
     </header>
     <div class="raw-toolbar">
-      <label
-        >Ambito dei dati
-        <select
-          v-model="scope"
-          aria-label="Ambito dei dati"
-          @change="changeScope"
-        >
-          <option value="period">Periodo del grafico</option>
+      <label>
+        Periodo
+        <select v-model="scope">
+          <option value="window">Intervallo del grafico</option>
           <option value="all">Intera fermentazione</option>
         </select>
       </label>
       <button
         type="button"
-        class="refresh"
-        :aria-disabled="exporting"
+        class="raw-export"
+        aria-label="Scarica CSV"
         @click="downloadCsv"
       >
-        <NavigationIcon name="download" />Scarica CSV
+        <NavigationIcon name="download" />Scarica CSV ({{ rows.length }})
       </button>
     </div>
-    <p v-if="exporting" role="status">Preparazione CSV…</p>
-    <p v-if="exportError" role="alert">{{ exportError }}</p>
-    <p class="raw-period">
-      Dal {{ new Date(selected[0] * 1000).toLocaleString('it-IT') }} al
-      {{ new Date(selected[1] * 1000).toLocaleString('it-IT') }}. Il periodo è
-      fissato all’apertura.
+    <p class="raw-help">
+      Tutte le metriche ricevute. Il CSV contiene ogni lettura del periodo,
+      anche quelle nelle altre pagine.
     </p>
-    <p>
-      Le velocità non valide restano consultabili qui e sono escluse dal
-      grafico. Scorri la tabella in orizzontale per vedere tutte le misure.
-    </p>
-    <p v-if="latest && !loading && !error" aria-label="Riepilogo storico">
-      Ultima lettura mostrata:
-      {{ formatMeasurement(latest.specific_gravity, 'specific_gravity') }} SG ·
-      {{ formatMeasurement(latest.temperature, 'temperature') }} °C ·
-      {{ formatMeasurement(latest.battery, 'battery') }}% batteria
-    </p>
-    <p v-if="loading" role="status">Caricamento dati grezzi…</p>
-    <p v-else-if="error" role="alert">
-      {{ error }}
-      <button
-        ref="retryButton"
-        type="button"
-        class="text-button"
-        @click="load()"
-      >
-        Riprova dati grezzi
-      </button>
-    </p>
-    <p v-else-if="!readings.length" role="status">
-      Nessuna lettura nell’ambito selezionato.
-    </p>
-    <div
-      v-if="!loading && !error && readings.length"
-      ref="tableRegion"
-      class="readings-table"
-      tabindex="0"
-      aria-label="Scorri le letture storiche"
-    >
+    <div class="raw-table" tabindex="0" aria-label="Scorri le letture storiche">
       <table aria-label="Letture della fermentazione">
         <thead>
           <tr>
-            <th scope="col">Acquisizione</th>
-            <th v-for="metric in measurements" :key="metric.key" scope="col">
-              {{ metric.label }}
+            <th scope="col">Data e ora</th>
+            <th
+              v-for="(metric, index) in measurements"
+              :key="metric.key"
+              scope="col"
+            >
+              {{ labels[index] }}
             </th>
-            <th scope="col">Validità</th>
-            <th scope="col">Ricezione</th>
-            <th scope="col">Pillola</th>
-            <th scope="col">MAC Bluetooth</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(reading, index) in readings" :key="index">
+          <tr v-for="(reading, index) in visible" :key="index">
             <td>
               <time
                 :datetime="new Date(reading.timestamp * 1000).toISOString()"
-                >{{
-                  new Date(reading.timestamp * 1000).toLocaleString('it-IT')
-                }}</time
-              ><span class="exact-timestamp"
-                >Unix: {{ reading.timestamp }}</span
+                :title="readingDetails(reading)"
               >
+                {{ dates.format(new Date(reading.timestamp * 1000)) }}
+              </time>
             </td>
-            <td v-for="metric in measurements" :key="metric.key">
-              {{ rawValue(reading, metric.key) }}
-            </td>
-            <td>
+            <td
+              v-for="metric in measurements"
+              :key="metric.key"
+              :title="
+                metric.key === 'gravity_velocity' && reading.valid === false
+                  ? 'Non valida'
+                  : undefined
+              "
+            >
               {{
-                reading.valid === true
-                  ? 'Valida'
-                  : reading.valid === false
-                    ? 'Non valida'
-                    : 'Non dichiarata'
+                reading[metric.key] === null
+                  ? '—'
+                  : formatMeasurement(reading[metric.key]!, metric.key)
               }}
             </td>
-            <td>{{ reading.received_at }}</td>
-            <td>{{ reading.pill_id }}</td>
-            <td>{{ reading.pill_mac }}</td>
+          </tr>
+          <tr v-if="!visible.length">
+            <td colspan="8">Nessuna lettura in questo intervallo.</td>
           </tr>
         </tbody>
       </table>
     </div>
-    <nav
-      v-if="!loading && !error && readings.length"
-      aria-label="Pagine dei dati grezzi"
-      class="history-navigation"
-    >
-      <button
-        type="button"
-        class="text-button"
-        :disabled="cursors.length === 1"
-        @click="newer"
+    <footer>
+      <span
+        >{{ rows.length }} letture · pagina {{ page + 1 }} di {{ pages }}</span
       >
-        Letture più recenti
-      </button>
-      <span>{{ readings.length }} letture mostrate</span>
-      <button
-        type="button"
-        class="text-button"
-        :disabled="!nextBefore"
-        @click="older"
-      >
-        Letture precedenti
-      </button>
-    </nav>
+      <nav aria-label="Pagine dei dati grezzi">
+        <button type="button" :disabled="page === 0" @click="page--">
+          Precedente
+        </button>
+        <button type="button" :disabled="page + 1 >= pages" @click="page++">
+          Successiva
+        </button>
+      </nav>
+    </footer>
   </dialog>
 </template>
 
@@ -374,49 +240,64 @@ onUnmounted(() => {
   width: min(1140px, 92vw);
   max-width: none;
   max-height: 92dvh;
-  border: 1px solid #dce3e7;
-  border-radius: 12px;
+  overflow: auto;
   padding: 28px;
-  color: inherit;
+  border: 1px solid #e0e6e9;
+  border-radius: 12px;
   background: white;
+  color: inherit;
   box-shadow: 0 20px 80px #071c3c40;
-}
-.raw-dialog[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
 }
 .raw-dialog::backdrop {
   background: #0a192c80;
 }
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 12px;
-}
-header .text-button {
-  border: 0;
-  background: transparent;
-}
-h2,
-p {
-  margin: 0;
-}
-.raw-toolbar {
+header,
+.raw-toolbar,
+footer {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
   gap: 16px;
 }
-.raw-toolbar .refresh {
-  margin: 0;
-  width: auto;
+header {
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 26px;
 }
 header h2 {
-  font-size: 25px;
   margin: 5px 0 0;
+  font-size: 25px;
+  font-weight: 650;
+}
+.raw-dialog button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border: 1px solid #e0e6e9;
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.4;
+}
+.raw-dialog button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.raw-dialog .raw-close {
+  border: 0;
+  padding: 6px;
+}
+.raw-dialog .raw-export {
+  background: #215a61;
+  color: white;
+  border-color: #215a61;
+  font-weight: 600;
+}
+.raw-toolbar {
+  align-items: flex-end;
+  margin-bottom: 16px;
 }
 label {
   display: grid;
@@ -426,45 +307,72 @@ label {
   font-weight: 600;
 }
 select {
-  font: inherit;
-  padding: 10px;
+  padding: 9px 11px;
+  min-height: 42px;
   border: 1px solid #e0e6e9;
   border-radius: 6px;
   background: white;
+  color: inherit;
+  font: inherit;
 }
-.readings-table {
-  overflow: auto;
-  min-height: 0;
-  border: 0;
-  border-radius: 0;
-}
-nav.history-navigation {
+.raw-help {
   margin: 0;
+  color: #74828b;
+  font-size: 12px;
+  line-height: 1.65;
 }
-table {
+.raw-table {
+  overflow-x: auto;
+  margin: 22px 0;
+}
+.raw-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.raw-table th,
+.raw-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #e0e6e9;
+  background: white;
+}
+.raw-table th {
+  color: #74828b;
+  font-size: 10px;
+  font-weight: 500;
+}
+.raw-table td {
+  font-variant-numeric: tabular-nums;
+}
+footer {
+  align-items: center;
+  color: #627580;
   font-size: 11px;
 }
-th,
-td {
-  white-space: nowrap;
-  padding: 12px 14px;
+footer nav {
+  display: flex;
+  gap: 10px;
 }
 @media (max-width: 640px) {
-  .raw-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .raw-toolbar .refresh {
-    align-self: flex-start;
-  }
   .raw-dialog {
     margin: 0;
     width: 100vw;
     height: 100dvh;
     max-height: none;
-    padding: 16px;
+    padding: 24px 18px;
     border: 0;
     border-radius: 0;
+  }
+  .raw-toolbar,
+  footer {
+    flex-wrap: wrap;
+  }
+  .raw-toolbar label {
+    width: 100%;
+  }
+  .raw-toolbar .raw-export {
+    font-size: 12px;
   }
 }
 </style>

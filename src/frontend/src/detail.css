@@ -88,33 +88,6 @@
   font-size: 19px;
   font-weight: 550;
 }
-.detail-chart-column .measurement-chart {
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  background: white;
-}
-.detail-chart-column .chart-box {
-  height: 355px;
-}
-.detail-chart-column .time-navigator {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px 14px;
-  margin: 16px 0;
-}
-.detail-chart-column .time-navigator > .history-navigation {
-  grid-column: 1 / -1;
-  justify-content: flex-start;
-  gap: 8px;
-  margin: 8px 0;
-}
-.detail-chart-column .time-navigator > p {
-  grid-column: 1 / -1;
-  margin: 4px 0;
-  font-size: 11px;
-  line-height: 1.5;
-}
 .detail-last-reading {
   display: flex;
   flex-direction: column;
@@ -245,9 +218,6 @@
   .detail-assignments {
     padding: 16px 12px;
   }
-  .detail-chart-column .chart-box {
-    height: 300px;
-  }
   .detail-last-reading .metric-value {
     font-size: 24px;
   }
@@ -263,73 +233,6 @@
   margin-bottom: 4px;
   font-size: 8px;
 }
-.detail-chart-column .time-navigator > .time-presets {
-  grid-column: auto;
-  margin: 4px 0 0;
-}
-@media (min-width: 901px) {
-  .detail-chart-column .time-navigator {
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: center;
-  }
-  .detail-chart-column .time-navigator > .overview {
-    grid-column: 1 / -1;
-  }
-  .detail-chart-column
-    .time-navigator
-    > [aria-label='Intervallo visualizzato'] {
-    grid-column: 2;
-    text-align: right;
-  }
-  .detail-chart-column .time-navigator > [role='status'] {
-    grid-column: 2;
-    grid-row: 5;
-    text-align: right;
-  }
-  .detail-chart-column .time-navigator > .history-navigation:last-child {
-    grid-column: 1;
-    grid-row: 5;
-  }
-}
-.detail-chart-column .history-navigation button {
-  padding: 6px 10px;
-  border-radius: 5px;
-  font-size: 11px;
-}
-.detail-chart-column .text-button {
-  border-color: #e0e6e9;
-  background: white;
-}
-.detail-chart-column .chart-legend {
-  gap: 8px;
-}
-.detail-chart-column .chart-legend legend {
-  margin-bottom: 8px;
-  color: #627580;
-  font-size: 11px;
-}
-.detail-chart-column .series-option {
-  gap: 6px;
-  padding: 4px 7px;
-  border: 1px solid #e0e6e9;
-  border-radius: 5px;
-  font-size: 11px;
-}
-.detail-chart-column .series-option:has(input:checked) {
-  background: #f5f6f8;
-  border-color: #9eafb8;
-}
-.detail-chart-column .series-option input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: #215a61;
-}
-.detail-chart-column .series-swatch {
-  width: 12px;
-  flex-basis: 12px;
-}
-
 .detail-management {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);

@@ -2,14 +2,22 @@ import os
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
-from playwright.sync_api import APIResponse, Browser, Page, Route, expect
+from playwright.sync_api import Browser, Locator, Page, expect
 
 from tests.browser.navigation import close_raw_readings, open_raw_readings
 from tests.payloads import fermentation_payload, gateway_lettura
+
+
+def value(handle: Locator) -> float:
+    return float(handle.get_attribute("aria-valuenow") or "nan")
+
+
+def overview(page: Page, count: int) -> Locator:
+    unit = "lettura" if count == 1 else "letture"
+    return page.locator(f'svg[aria-label="Anteprima densità: {count} {unit}"]')
 
 
 @pytest.fixture
@@ -44,23 +52,17 @@ def test_period_loads_all_pages_and_freezes_until_return_to_live(
     expect(page.get_by_role("img", name="Grafico a linee: 405 letture", exact=True)).to_be_visible(
         timeout=15000
     )
-    page.get_by_label("Batteria %", exact=True).uncheck()
     open_raw_readings(page)
-    for rows in (201, 6):
-        page.get_by_role("button", name="Letture precedenti", exact=True).click()
-        expect(
-            page.get_by_role("table", name="Letture della fermentazione").get_by_role("row")
-        ).to_have_count(rows)
+    page.get_by_role("button", name="Successiva", exact=True).click()
+    expect(page.get_by_text("405 letture · pagina 2 di 41")).to_be_visible()
     close_raw_readings(page)
     page.get_by_role("button", name="1h", exact=True).click()
-    preview = page.get_by_role("img", name="Anteprima densità: 405 letture", exact=True)
+    preview = overview(page, 405)
     expect(preview).to_be_visible()
-    points = preview.locator("polyline").get_attribute("points")
-    assert points is not None and len(points.split()) == 405
-    assert float(points.split()[0].split(",")[1]) == 8
-    assert float(points.split()[-1].split(",")[1]) == 72
+    path = preview.locator(".p-overview-line").get_attribute("d")
+    assert path and path.count("L") == 404
     if directory := os.environ.get("HACKBREW_SCREENSHOT_DIR"):
-        navigator = page.get_by_role("region", name="Navigazione temporale")
+        navigator = page.get_by_role("region", name="Grafico delle misure")
         navigator.evaluate("element => element.scrollIntoView({block: 'center'})")
         navigator.screenshot(path=Path(directory) / f"navigatore-{width}.png")
     preview_box = preview.bounding_box()
@@ -71,17 +73,18 @@ def test_period_loads_all_pages_and_freezes_until_return_to_live(
     assert preview_box["y"] < chart_box["y"]
     assert preview_box["width"] > chart_box["width"] * 0.85
     open_raw_readings(page)
-    expect(page.get_by_role("button", name="Letture più recenti", exact=True)).to_be_disabled()
+    expect(page.get_by_role("button", name="Precedente", exact=True)).to_be_disabled()
     close_raw_readings(page)
-    expect(page.get_by_label("Batteria %", exact=True)).not_to_be_checked()
+    expect(page.get_by_role("button", name="Batteria", exact=True)).to_have_attribute(
+        "aria-pressed", "false"
+    )
     expect(page.get_by_role("img", name="Grafico a linee: 61 letture", exact=True)).to_be_visible()
+    page.get_by_role("slider", name="Periodo selezionato").press("ArrowLeft")
     selected = page.get_by_label("Intervallo visualizzato").inner_text()
     api.post("/telemetry", json=gateway_lettura(timestamp=base + 405 * 60)).raise_for_status()
     page.wait_for_timeout(1500)
     expect(page.get_by_label("Intervallo visualizzato")).to_have_text(selected)
-    expect(
-        page.get_by_role("img", name="Anteprima densità: 406 letture", exact=True)
-    ).to_be_visible()
+    expect(overview(page, 406)).to_be_visible()
     other = api.post("/api/pills", json={"name": "Altra", "mac": "11:22:33:44:55:66"}).json()[
         "pill"
     ]
@@ -93,15 +96,13 @@ def test_period_loads_all_pages_and_freezes_until_return_to_live(
     ).raise_for_status()
     page.wait_for_timeout(1200)
     expect(page.get_by_label("Intervallo visualizzato")).to_have_text(selected)
-    expect(
-        page.get_by_role("img", name="Anteprima densità: 406 letture", exact=True)
-    ).to_be_visible()
+    expect(overview(page, 406)).to_be_visible()
     page.get_by_role("button", name="Torna al live", exact=True).click()
     expect(page.get_by_label("Intervallo visualizzato")).not_to_have_text(selected)
     page.route(
         "**/api/fermentations/*/readings?*", lambda route: route.fulfill(status=503, body="{}")
     )
-    page.get_by_role("button", name="6h", exact=True).click()
+    page.reload()
     expect(page.get_by_role("alert")).to_contain_text("Non è stato possibile")
     page.unroute("**/api/fermentations/*/readings?*")
     page.get_by_role("button", name="Riprova storico", exact=True).click()
@@ -139,7 +140,7 @@ def test_chart_gestures_and_keyboard_controls_expose_the_selected_interval(
     page.mouse.move(x + 30, y, steps=8)
     page.mouse.up()
     expect(interval).not_to_have_text(before)
-    page.get_by_role("button", name="Trascina per spostare", exact=True).click()
+    page.get_by_role("button", name="Sposta", exact=True).click()
     canvas.scroll_into_view_if_needed()
     box = canvas.bounding_box()
     assert box is not None
@@ -210,8 +211,8 @@ def test_overview_window_moves_without_changing_duration_and_clamps_to_bounds(
     expect(selection).to_be_visible()
     start = page.get_by_label("Inizio intervallo", exact=True)
     end = page.get_by_label("Fine intervallo", exact=True)
-    minimum = float(start.get_attribute("min") or "nan")
-    assert float(end.input_value()) - float(start.input_value()) == pytest.approx(3600)
+    minimum = float(start.get_attribute("aria-valuemin") or "nan")
+    assert value(end) - value(start) == pytest.approx(3600)
     selection.evaluate("element => element.scrollIntoView({block: 'center'})")
     box = selection.bounding_box()
     assert box is not None
@@ -219,18 +220,18 @@ def test_overview_window_moves_without_changing_duration_and_clamps_to_bounds(
     page.mouse.down()
     page.mouse.move(box["x"] - 50, box["y"] + box["height"] * 0.85, steps=8)
     page.mouse.up()
-    expect(start).not_to_have_value(str(base + 36000))
-    assert float(start.input_value()) < base + 36000
-    assert float(end.input_value()) - float(start.input_value()) == pytest.approx(3600)
+    expect(start).not_to_have_attribute("aria-valuenow", str(base + 36000))
+    assert value(start) < base + 36000
+    assert value(end) - value(start) == pytest.approx(3600)
     selection.focus()
     selection.press("Home")
-    assert float(start.input_value()) == minimum
+    assert value(start) == minimum
     selection.press("ArrowLeft")
-    assert float(start.input_value()) == minimum
+    assert value(start) == minimum
     selection.press("End")
-    assert float(end.input_value()) == pytest.approx(base + 39600, rel=0, abs=0.00001)
-    assert float(end.input_value()) - float(start.input_value()) == pytest.approx(3600)
-    expect(page.get_by_text("Intervallo fermo", exact=True)).to_be_visible()
+    assert value(end) == pytest.approx(base + 39600, rel=0, abs=0.00001)
+    assert value(end) - value(start) == pytest.approx(3600)
+    expect(page.get_by_text("Esplorazione", exact=True)).to_be_visible()
     expect(page.get_by_text("Caricamento storico…", exact=True)).to_have_count(0)
     selection.evaluate("element => element.scrollIntoView({block: 'center'})")
     box = selection.bounding_box()
@@ -252,8 +253,8 @@ def test_overview_window_moves_without_changing_duration_and_clamps_to_bounds(
     session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     session.detach()
     expect(page.get_by_label("Intervallo visualizzato")).not_to_have_text(selected_before_touch)
-    assert float(end.input_value()) < base + 39600
-    assert float(end.input_value()) - float(start.input_value()) == pytest.approx(3600)
+    assert value(end) < base + 39600
+    assert value(end) - value(start) == pytest.approx(3600)
     # Both real thumbs share the preview. Move the start thumb with the mouse,
     # independently of the center region and keyboard alternatives.
     page.get_by_role("button", name="Tutto", exact=True).click()
@@ -263,10 +264,10 @@ def test_overview_window_moves_without_changing_duration_and_clamps_to_bounds(
     assert box is not None
     page.mouse.move(box["x"] + 12, box["y"] + box["height"] / 2)
     page.mouse.down()
-    page.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2, steps=8)
+    page.mouse.move(box["x"] + 75, box["y"] + box["height"] / 2, steps=8)
     page.mouse.up()
-    assert float(start.input_value()) > minimum + 1000
-    assert float(end.input_value()) == pytest.approx(base + 39600, rel=0, abs=0.00001)
+    assert value(start) > minimum + 1000
+    assert value(end) == pytest.approx(base + 39600, rel=0, abs=0.00001)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
@@ -283,32 +284,32 @@ def test_empty_and_single_reading_keep_tiny_windows_accessible(
     expect(
         page.get_by_text("In attesa della prima lettura della fermentazione", exact=True)
     ).to_be_visible()
-    expect(page.get_by_role("region", name="Navigazione temporale")).to_have_count(0)
+    expect(page.get_by_role("slider", name="Fine intervallo")).to_have_count(0)
     base = datetime.fromisoformat(cycle["started_at"]).timestamp()
     api.post("/telemetry", json=gateway_lettura(timestamp=base + 1)).raise_for_status()
-    expect(page.get_by_role("img", name="Anteprima densità: 1 lettura", exact=True)).to_be_visible()
+    expect(overview(page, 1)).to_be_visible()
     start = page.get_by_label("Inizio intervallo", exact=True)
     end = page.get_by_label("Fine intervallo", exact=True)
     start.focus()
     start.press("End")
-    assert 0 < float(end.input_value()) - float(start.input_value()) < 0.002
+    assert 0 < value(end) - value(start) <= 1.01
     start.press("ArrowRight")
     end.focus()
     end.press("Home")
-    assert float(start.input_value()) < float(end.input_value())
+    assert value(start) < value(end)
     window = page.get_by_role("slider", name="Periodo selezionato", exact=True)
     window.focus()
     window.press("Home")
     window.press("End")
-    assert float(start.input_value()) < float(end.input_value())
-    page.get_by_role("button", name="Ingrandisci", exact=True).click()
+    assert value(start) < value(end)
+    page.get_by_role("button", name="1h", exact=True).click()
     expect(page.get_by_text("Caricamento storico…", exact=True)).to_have_count(0)
-    assert float(start.input_value()) < float(end.input_value())
+    assert value(start) < value(end)
     assert errors == []
 
 
 @pytest.mark.parametrize("width", [1440, 390])
-def test_late_history_response_does_not_replace_the_newer_period(
+def test_presets_apply_without_reloading_history_and_keep_the_series(
     page: Page, api: httpx.Client, width: int
 ) -> None:
     cycle = api.post(
@@ -321,32 +322,23 @@ def test_late_history_response_does_not_replace_the_newer_period(
         ).raise_for_status()
     page.goto(f"{api.base_url}?fermentation={cycle['id']}")
     expect(page.get_by_role("img", name="Grafico a linee: 12 letture", exact=True)).to_be_visible()
-    page.get_by_label("Batteria %", exact=True).check()
-    delayed: list[tuple[Route, APIResponse]] = []
-
-    def hold_old_context(route: Route) -> None:
-        query = parse_qs(urlsplit(route.request.url).query)
-        if float(query["from_timestamp"][0]) == base + 18000:
-            delayed.append((route, route.fetch()))
-        else:
-            route.continue_()
-
-    page.route("**/chart-context?*", hold_old_context)
-    with page.expect_request(lambda request: "/chart-context?" in request.url):
-        page.get_by_role("button", name="6h", exact=True).click()
+    battery = page.get_by_role("button", name="Batteria", exact=True)
+    battery.click()
+    requests: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            requests.append(request.url)
+            if "/readings?" in request.url or "/chart-context?" in request.url
+            else None
+        ),
+    )
+    page.get_by_role("button", name="6h", exact=True).click()
     page.get_by_role("button", name="1h", exact=True).click()
     expect(page.get_by_role("img", name="Grafico a linee: 2 letture", exact=True)).to_be_visible()
-    selected = page.get_by_label("Intervallo visualizzato").inner_text()
-    assert len(delayed) == 1
-    for route, response in delayed:
-        route.fulfill(response=response)
-    page.wait_for_timeout(200)
-    expect(page.get_by_label("Intervallo visualizzato")).to_have_text(selected)
-    expect(page.get_by_label("Batteria %", exact=True)).to_be_checked()
-    expect(page.get_by_role("img", name="Grafico a linee: 2 letture", exact=True)).to_be_visible()
-    expect(
-        page.get_by_role("img", name="Anteprima densità: 12 letture", exact=True)
-    ).to_be_visible()
+    expect(battery).to_have_attribute("aria-pressed", "true")
+    expect(overview(page, 12)).to_be_visible()
+    assert requests == []
 
 
 @pytest.mark.parametrize("width", [1440, 390])
@@ -364,20 +356,20 @@ def test_nearby_handles_can_both_be_grabbed_with_mouse_and_touch(
     end = page.get_by_label("Fine intervallo", exact=True)
     start.focus()
     start.press("End")
-    initial_start = float(start.input_value())
+    initial_start = value(start)
     start.scroll_into_view_if_needed()
     box = start.bounding_box()
     assert box is not None
-    # Both thumbs are at the right edge with just a millisecond between them.
+    # Both handles are near the right edge at the minimum zoom duration.
     x, y = box["x"] + box["width"] - 12, box["y"] + 12
     page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(x - box["width"] * 0.05, y, steps=6)
+    page.mouse.move(x - 30, y, steps=6)
     page.mouse.up()
-    assert float(start.input_value()) < initial_start - 1000
+    assert value(start) < initial_start - 1000
     expect(page.get_by_text("Caricamento storico…", exact=True)).to_have_count(0)
-    previous_start = float(start.input_value())
-    previous_end = float(end.input_value())
+    previous_start = value(start)
+    previous_end = value(end)
     selected_before_touch = page.get_by_label("Intervallo visualizzato").inner_text()
     box = end.bounding_box()
     assert box is not None
@@ -389,10 +381,10 @@ def test_nearby_handles_can_both_be_grabbed_with_mouse_and_touch(
     )
     session.send(
         "Input.dispatchTouchEvent",
-        {"type": "touchMove", "touchPoints": [{"x": x - box["width"] * 0.04, "y": y, "id": 1}]},
+        {"type": "touchMove", "touchPoints": [{"x": x - 20, "y": y, "id": 1}]},
     )
     session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     session.detach()
     expect(page.get_by_label("Intervallo visualizzato")).not_to_have_text(selected_before_touch)
-    assert float(start.input_value()) == pytest.approx(previous_start, rel=0, abs=0.00001)
-    assert previous_start < float(end.input_value()) < previous_end - 100
+    assert value(start) == pytest.approx(previous_start, rel=0, abs=0.00001)
+    assert previous_start < value(end) < previous_end - 100

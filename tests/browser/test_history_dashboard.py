@@ -95,7 +95,6 @@ def test_selected_concluded_history_stays_separate_from_new_live_data_and_surviv
     expect(table.get_by_role("cell", name="1.060", exact=True)).to_be_visible()
     expect(table.get_by_role("cell", name="18,0", exact=True)).to_be_visible()
     expect(table.get_by_role("cell", name="80", exact=True)).to_be_visible()
-    expect(page.get_by_label("Riepilogo storico")).to_contain_text("1.060 SG")
 
     assert (
         api.post(

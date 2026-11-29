@@ -12,8 +12,8 @@ def test_phone_can_page_through_all_original_letture(page: Page, api: httpx.Clie
         "/api/fermentations", json=fermentation_payload(api, "IPA lunga")
     ).json()["fermentation"]
     base = datetime.fromisoformat(fermentation["started_at"]).timestamp() + 0.000123
-    for number in range(205):
-        gravity = 1060 if number == 0 else 1040 if number == 204 else 1050.125
+    for number in range(25):
+        gravity = 1060 if number == 0 else 1040 if number == 24 else 1050.125
         assert (
             api.post(
                 "/telemetry",
@@ -27,17 +27,19 @@ def test_phone_can_page_through_all_original_letture(page: Page, api: httpx.Clie
     page.get_by_role("button", name="Apri IPA lunga").click()
     open_raw_readings(page)
     table = page.get_by_role("table", name="Letture della fermentazione")
-    expect(page.get_by_role("img", name="Grafico a linee: 205 letture")).to_be_visible()
-    expect(table.get_by_role("row")).to_have_count(201)
-    expect(table.get_by_role("cell", name="1.040", exact=True)).to_be_visible()
-    page.get_by_role("button", name="Letture precedenti", exact=True).click()
-    expect(page.get_by_role("img", name="Grafico a linee: 205 letture")).to_be_visible()
-    expect(table.get_by_role("row")).to_have_count(6)
+    expect(page.get_by_role("img", name="Grafico a linee: 25 letture")).to_be_visible()
+    expect(table.get_by_role("row")).to_have_count(11)
     expect(table.get_by_role("cell", name="1.060", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Letture precedenti", exact=True)).to_be_disabled()
-    page.get_by_role("button", name="Letture più recenti", exact=True).click()
-    expect(page.get_by_role("img", name="Grafico a linee: 205 letture")).to_be_visible()
+    next_page = page.get_by_role("button", name="Successiva", exact=True)
+    next_page.click()
+    next_page.click()
+    expect(table.get_by_role("row")).to_have_count(6)
     expect(table.get_by_role("cell", name="1.040", exact=True)).to_be_visible()
+    expect(next_page).to_be_disabled()
+    previous = page.get_by_role("button", name="Precedente", exact=True)
+    previous.click()
+    previous.click()
+    expect(table.get_by_role("cell", name="1.060", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 

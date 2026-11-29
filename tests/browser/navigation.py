@@ -21,7 +21,6 @@ def open_raw_readings(page: Page) -> Locator:
     if not dialog.is_visible():
         page.get_by_role("button", name="Dati grezzi e CSV", exact=True).click()
     expect(dialog).to_be_visible()
-    expect(dialog.get_by_text("Caricamento dati grezzi…", exact=True)).to_have_count(0)
     return dialog
 
 

@@ -26,13 +26,7 @@ const dates = new Intl.DateTimeFormat('it-IT', {
 
 <template>
   <div v-if="pill.reading" class="detail-trend">
-    <section class="detail-chart-column">
-      <div class="detail-chart-heading">
-        <p class="eyebrow">Misure della pillola</p>
-        <h2>Ultima acquisizione</h2>
-      </div>
-      <MeasurementChart :readings="[pill.reading]" />
-    </section>
+    <MeasurementChart :readings="[pill.reading]" />
     <section
       class="detail-last-reading"
       aria-label="Ultima lettura diagnostica"
