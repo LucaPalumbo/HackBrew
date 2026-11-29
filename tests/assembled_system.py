@@ -176,24 +176,23 @@ class FrozenHistory:
             f"{str(system.api.base_url).rstrip('/')}/?fermentation={system.cycles[key]['id']}"
         )
         page.goto(self.url)
-        expect(
-            page.get_by_role("heading", name=f"Dettaglio: {self.name}", exact=True)
-        ).to_be_visible()
+        expect(page.get_by_role("heading", name=self.name, level=1, exact=True)).to_be_visible()
         page.get_by_role("button", name="Tutto", exact=True).click()
-        if key == "ipa":
-            samples = system.readings(key)
-            end = (samples[1]["timestamp"] + samples[2]["timestamp"]) / 2
-            page.get_by_label("Fine intervallo", exact=True).evaluate(
-                "(element, value) => { element.value = String(value); "
-                "element.dispatchEvent(new Event('input', { bubbles: true })) }",
-                end,
-            )
-        page.get_by_label("Batteria %", exact=True).uncheck()
+        self.end_handle = page.get_by_role(
+            "slider", name="Fine intervallo", exact=True, include_hidden=True
+        )
+        self.end_handle.press("ArrowRight")
+        expect(page.get_by_role("button", name="Torna al live", exact=True)).to_be_visible()
+        self.battery = page.get_by_role("button", name="Batteria", exact=True, include_hidden=True)
+        self.battery.click()
         expect(page.get_by_text("Caricamento storico…", exact=True)).to_have_count(0)
         self.interval = page.get_by_label("Intervallo visualizzato").inner_text()
+        end = self.end_handle.get_attribute("aria-valuenow")
+        assert end is not None
+        self.end = end
         open_raw_readings(page)
         self.table = page.get_by_role("table", name="Letture della fermentazione")
-        expect(self.table.get_by_role("row")).to_have_count(3 if key == "ipa" else 2)
+        expect(self.table.get_by_role("row")).to_have_count(4 if key == "ipa" else 2)
         rows = self.table.text_content()
         assert rows is not None
         self.rows = rows
@@ -201,12 +200,13 @@ class FrozenHistory:
             "elements => elements.map(element => element.dateTime)"
         )
         assert self.times
-        assert len(self.times) == (2 if key == "ipa" else 1)
+        assert len(self.times) == (3 if key == "ipa" else 1)
         self.assert_preserved()
 
     def assert_preserved(self) -> None:
         open_raw_readings(self.page)
         expect(self.page.get_by_label("Intervallo visualizzato")).to_have_text(self.interval)
+        expect(self.end_handle).to_have_attribute("aria-valuenow", self.end)
         expect(self.table).to_have_text(self.rows)
         assert (
             self.table.locator("time").evaluate_all(
@@ -214,7 +214,7 @@ class FrozenHistory:
             )
             == self.times
         )
-        expect(self.page.get_by_label("Batteria %", exact=True)).not_to_be_checked()
+        expect(self.battery).to_have_attribute("aria-pressed", "true")
         assert self.page.url == self.url
 
     def reconnect(self) -> None:

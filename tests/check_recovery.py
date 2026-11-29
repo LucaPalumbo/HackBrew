@@ -10,7 +10,7 @@ import httpx
 from playwright.sync_api import Page, expect, sync_playwright
 
 from tests.assembled_recovery import verify_assembled_recovery
-from tests.browser.navigation import finish_fermentation, open_raw_readings
+from tests.browser.navigation import close_raw_readings, finish_fermentation, open_raw_readings
 from tests.database import reset_test_database
 from tests.heating_recovery import verify_heating_recovery
 from tests.payloads import fermentation_payload, gateway_lettura, register_test_pill
@@ -177,7 +177,7 @@ def verify_database_outage(
     wait_for_application(api, current)
     assert_persisted_state(api, expected)
     expect(
-        archive.get_by_role("heading", name="Storico: Storico recupero", exact=True)
+        archive.get_by_role("heading", name="Storico recupero", level=1, exact=True)
     ).to_be_visible(timeout=20000)
     open_raw_readings(archive)
     expect(
@@ -186,6 +186,7 @@ def verify_database_outage(
         )
     ).to_be_visible()
     expect(archive.get_by_role("alert")).to_have_count(0)
+    close_raw_readings(archive)
     # A new acquisition resumes monitoring; the rejected payload is never replayed.
     reading = submit_reading(api, 1030.125, 1.030125)
     expected["reading"] = reading
@@ -222,7 +223,7 @@ def verify_application_recreation(
         current.get_by_label("Acquisizione della lettura").get_attribute("datetime") == acquired_at
     )
     expect(
-        archive.get_by_role("heading", name="Storico: Storico recupero", exact=True)
+        archive.get_by_role("heading", name="Storico recupero", level=1, exact=True)
     ).to_be_visible()
 
     phase("recreate-services", "services-up", current)
@@ -241,7 +242,7 @@ def verify_application_recreation(
         current.get_by_role("region", name="Densità").get_by_text("1.020", exact=True)
     ).to_be_visible(timeout=20000)
     expect(
-        archive.get_by_role("heading", name="Storico: Storico recupero", exact=True)
+        archive.get_by_role("heading", name="Storico recupero", level=1, exact=True)
     ).to_be_visible()
     assert_persisted_state(api, expected)
     finish_fermentation(current)
@@ -277,7 +278,7 @@ def main() -> None:
             archive.goto(str(api.base_url) + "?page=archive")
             archive.get_by_role("button", name="Apri Storico recupero").click()
             expect(
-                archive.get_by_role("heading", name="Storico: Storico recupero", exact=True)
+                archive.get_by_role("heading", name="Storico recupero", level=1, exact=True)
             ).to_be_visible()
             expect(
                 current.get_by_role("region", name="Densità").get_by_text("1.040", exact=True)
