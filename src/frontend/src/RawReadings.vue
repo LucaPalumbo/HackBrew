@@ -2,7 +2,10 @@
 import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { formatMeasurement, measurements } from './measurements'
 import NavigationIcon from './NavigationIcon.vue'
-import { loadFermentationReadings } from './fermentationReadings'
+import {
+  loadFermentationExportCutoff,
+  loadFermentationReadings,
+} from './fermentationReadings'
 import type { Reading } from './readings'
 import { useLatestRequest } from './useLatestRequest'
 
@@ -68,19 +71,23 @@ function csvRow(values: (string | number | boolean | null)[]) {
   )
 }
 function downloadCsv() {
-  const last = props.readings.at(-1)?.timestamp
-  if (props.pill || last === undefined) {
+  if (props.pill) {
     saveCsv(rows.value)
     return
   }
-  const bounds =
+  const capturedWindow =
     scope.value === 'window'
       ? { from: props.range[0], to: props.range[1] }
-      : { to: last }
-  void exportReadings(
-    (signal) => loadFermentationReadings(props.identifier, bounds, signal),
-    saveCsv,
-  )
+      : null
+  void exportReadings(async (signal) => {
+    if (capturedWindow)
+      return loadFermentationReadings(props.identifier, capturedWindow, signal)
+    // Fix the full-cycle upper bound once at export initiation.
+    const cutoff = await loadFermentationExportCutoff(props.identifier, signal)
+    return cutoff === null
+      ? []
+      : loadFermentationReadings(props.identifier, { to: cutoff }, signal)
+  }, saveCsv)
 }
 function saveCsv(readings: Reading[]) {
   const contents = [

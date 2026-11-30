@@ -2,12 +2,26 @@
 
 import csv
 from datetime import datetime
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
 from playwright.sync_api import Page, Route, expect
 
 from tests.payloads import fermentation_payload, gateway_lettura
+
+
+def assert_rows_match(rows: list[dict[str, str]], expected: list[dict[str, object]]) -> None:
+    assert len(rows) == len(expected)
+    for row, reading in zip(rows, expected, strict=True):
+        assert row.keys() == reading.keys()
+        for key, value in reading.items():
+            if isinstance(value, bool):
+                assert row[key] == str(value).lower()
+            elif isinstance(value, (int, float)):
+                assert float(row[key]) == value
+            else:
+                assert row[key] == (value if value is not None else "")
 
 
 @pytest.mark.parametrize("width", [1440, 390])
@@ -111,7 +125,9 @@ def test_csv_retries_after_a_failed_page_and_preserves_the_full_sample_data(
     older = api.get(readings_url, params={"before": newest["next_before"]}).json()
     expected = older["readings"] + newest["readings"]
     assert len(expected) == 202
-    assert expected[1]["timestamp"] == expected[2]["timestamp"] == base
+    assert older["readings"][-1]["timestamp"] == base
+    assert newest["readings"][0]["timestamp"] == base
+    assert older["readings"][-1]["specific_gravity"] != newest["readings"][0]["specific_gravity"]
     page.goto(f"{api.base_url}?fermentation={cycle['id']}")
     page.get_by_role("button", name="Dati grezzi e CSV del grafico").click()
     dialog = page.get_by_role("dialog", name="Dati grezzi")
@@ -133,13 +149,155 @@ def test_csv_retries_after_a_failed_page_and_preserves_the_full_sample_data(
         save.click()
     with download.value.path().open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
-    assert len(rows) == len(expected)
-    for row, reading in zip(rows, expected, strict=True):
-        assert row.keys() == reading.keys()
-        for key, value in reading.items():
-            if isinstance(value, bool):
-                assert row[key] == str(value).lower()
-            elif isinstance(value, (int, float)):
-                assert float(row[key]) == value
-            else:
-                assert row[key] == (value if value is not None else "")
+    assert_rows_match(rows, expected)
+
+
+def test_csv_full_scope_uses_a_cutoff_fixed_when_the_export_starts(
+    page: Page, api: httpx.Client
+) -> None:
+    cycle = api.post(
+        "/api/fermentations", json=fermentation_payload(api, "Scadenza export")
+    ).json()["fermentation"]
+    other = api.post(
+        "/api/pills", json={"name": "Pillola esclusa", "mac": "11:22:33:44:55:66"}
+    ).json()["pill"]
+    api.post(
+        "/api/fermentations", json={"name": "Ciclo escluso", "pill_id": other["id"]}
+    ).raise_for_status()
+    base = datetime.fromisoformat(cycle["started_at"]).timestamp() + 1.123456
+    for index in range(201):
+        api.post(
+            "/telemetry",
+            json=gateway_lettura(
+                timestamp=base + index * 30,
+                specific_gravity=1049.125 + index / 4096,
+            ),
+        ).raise_for_status()
+    for index in (0, 100, 200):
+        api.post(
+            "/telemetry",
+            json=gateway_lettura(
+                pill_mac=other["mac"],
+                timestamp=base + index * 30,
+                specific_gravity=1110.5,
+                accel_x=9.5,
+            ),
+        ).raise_for_status()
+    page.goto(f"{api.base_url}?fermentation={cycle['id']}")
+    page.get_by_role("button", name="Dati grezzi e CSV", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Dati grezzi", exact=True)
+    dialog.get_by_role("combobox", name="Periodo").select_option("all")
+
+    before_click = base + 201 * 30
+    api.post(
+        "/telemetry",
+        json=gateway_lettura(
+            timestamp=before_click,
+            specific_gravity=1075.5,
+            accel_x=-1.25,
+        ),
+    ).raise_for_status()
+    detail = api.get(f"/api/fermentations/{cycle['id']}").json()
+    assert detail["latest_reading"]["timestamp"] == before_click
+
+    live = before_click + 30
+    injected: list[bool] = []
+    readings_url = f"/api/fermentations/{cycle['id']}/readings"
+    pattern = f"**{readings_url}?*before=*"
+
+    def inject_reading(route: Route) -> None:
+        if not injected:
+            api.post(
+                "/telemetry",
+                json=gateway_lettura(timestamp=live, specific_gravity=1088.25),
+            ).raise_for_status()
+            injected.append(True)
+        route.continue_()
+
+    page.route(pattern, inject_reading)
+    save = dialog.get_by_role("button", name="Scarica CSV", exact=True)
+    with page.expect_download() as download:
+        save.click()
+    page.unroute(pattern)
+    assert injected
+
+    with download.value.path().open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    timestamps = [float(row["timestamp"]) for row in rows]
+    assert timestamps == [base + index * 30 for index in range(202)]
+    assert live not in timestamps
+    assert {row["pill_id"] for row in rows} == {cycle["pill_id"]}
+    assert {row["pill_mac"] for row in rows} == {"AA:BB:CC:DD:EE:FF"}
+    assert float(rows[-1]["specific_gravity"]) == 1.0755
+    assert float(rows[-1]["accel_x"]) == -1.25
+    assert all(float(row["specific_gravity"]) != 1.1105 for row in rows)
+
+
+def test_csv_window_keeps_the_bounds_captured_when_the_dialog_opened(
+    page: Page, api: httpx.Client
+) -> None:
+    cycle = api.post(
+        "/api/fermentations", json=fermentation_payload(api, "Finestra esportata")
+    ).json()["fermentation"]
+    base = datetime.fromisoformat(cycle["started_at"]).timestamp() + 1.123456
+    for index in range(25):
+        api.post(
+            "/telemetry",
+            json=gateway_lettura(
+                timestamp=base + index * 600,
+                specific_gravity=1049.125 + index / 4096,
+            ),
+        ).raise_for_status()
+    page.goto(f"{api.base_url}?fermentation={cycle['id']}")
+    chart = page.get_by_role("region", name="Grafico delle misure")
+    chart.get_by_role("button", name="1h", exact=True).click()
+    chart.get_by_role("button", name="Dati grezzi e CSV del grafico", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Dati grezzi", exact=True)
+    period = dialog.get_by_role("combobox", name="Periodo")
+    expect(period).to_have_value("window")
+
+    inside = base + 20 * 600 + 0.125
+    before_window = base + 17 * 600
+    outside_late = base + 25 * 600
+    for timestamp, gravity in (
+        (inside, 1062.25),
+        (before_window, 1071.5),
+        (outside_late, 1082.75),
+    ):
+        api.post(
+            "/telemetry",
+            json=gateway_lettura(timestamp=timestamp, specific_gravity=gravity),
+        ).raise_for_status()
+
+    save = dialog.get_by_role("button", name="Scarica CSV", exact=True)
+    with (
+        page.expect_request(
+            lambda request: "/readings?" in request.url and "from_timestamp=" in request.url
+        ) as request_info,
+        page.expect_download() as download,
+    ):
+        save.click()
+
+    query = parse_qs(urlsplit(request_info.value.url).query)
+    from_timestamp = float(query["from_timestamp"][0])
+    to_timestamp = float(query["to_timestamp"][0])
+    assert to_timestamp == base + 24 * 600
+    assert from_timestamp == pytest.approx(to_timestamp - 3600)
+
+    readings_url = f"/api/fermentations/{cycle['id']}/readings"
+    expected = api.get(
+        readings_url,
+        params={
+            "from_timestamp": from_timestamp,
+            "to_timestamp": to_timestamp,
+            "limit": 200,
+        },
+    ).json()["readings"]
+    with download.value.path().open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert_rows_match(rows, expected)
+    timestamps = [float(row["timestamp"]) for row in rows]
+    assert inside in timestamps
+    assert before_window not in timestamps
+    assert outside_late not in timestamps
+    assert all(timestamp <= to_timestamp for timestamp in timestamps)
