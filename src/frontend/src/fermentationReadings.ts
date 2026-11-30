@@ -1,5 +1,18 @@
 import type { Reading } from './readings'
 
+export async function loadFermentationExportCutoff(
+  identifier: string,
+  signal: AbortSignal,
+): Promise<number | null> {
+  const response = await fetch(
+    `/api/fermentations/${encodeURIComponent(identifier)}`,
+    { cache: 'no-store', signal },
+  )
+  if (!response.ok) throw new Error('Fermentation unavailable')
+  const payload: { latest_reading: Reading | null } = await response.json()
+  return payload.latest_reading?.timestamp ?? null
+}
+
 export async function loadFermentationReadings(
   identifier: string,
   bounds: { from?: number; to: number },
