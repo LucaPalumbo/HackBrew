@@ -33,15 +33,21 @@ def initialize_history(db: Database[dict[str, Any]]) -> None:
     )
 
 
-def record_reading(db: Database[dict[str, Any]], reading: dict[str, Any]) -> dict[str, Any]:
-    document = db.fermentations.find_one(
+def cycle_at_reading(
+    db: Database[dict[str, Any]], pill_id: str, timestamp: float
+) -> dict[str, Any] | None:
+    return db.fermentations.find_one(
         {
-            "pill_id": reading["pill_id"],
-            "started_at": {"$lte": reading["timestamp"]},
-            "$or": [{"ended_at": None}, {"ended_at": {"$gt": reading["timestamp"]}}],
+            "pill_id": pill_id,
+            "started_at": {"$lte": timestamp},
+            "$or": [{"ended_at": None}, {"ended_at": {"$gt": timestamp}}],
         },
         sort=[("started_at", -1), ("_id", -1)],
     )
+
+
+def record_reading(db: Database[dict[str, Any]], reading: dict[str, Any]) -> dict[str, Any]:
+    document = cycle_at_reading(db, reading["pill_id"], reading["timestamp"])
     if document is None:
         return reading
     key = {field: reading[field] for field in MEASUREMENT_FIELDS}

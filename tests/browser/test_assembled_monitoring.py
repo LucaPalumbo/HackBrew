@@ -50,4 +50,4 @@ def test_independent_cycles_keep_frozen_history_across_network_reconnections(
         view.assert_preserved()
         close_raw_readings(page)
         page.get_by_role("button", name="Torna al live", exact=True).click()
-        expect(page.get_by_label("Intervallo visualizzato")).not_to_have_text(view.interval)
+        expect(view.end_handle).not_to_have_attribute("aria-valuenow", view.end)

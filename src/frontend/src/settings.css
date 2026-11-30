@@ -1,9 +1,3 @@
-.settings-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 24px;
-}
 .settings-card {
   border: 1px solid #e0e6e9;
   border-radius: 10px;
@@ -19,27 +13,74 @@
 .settings-card p {
   line-height: 1.7;
 }
-.settings-card .fermentation-form {
-  margin: 24px 0 0;
+.settings-timeout {
+  max-width: 720px;
+  padding: 26px;
 }
-.settings-safety {
-  background: #edf4f3;
-  border-color: #d8e7e3;
+.settings-timeout h2 {
+  margin-bottom: 16px;
+  font-size: 19px;
 }
-.settings-safety dt {
-  margin-top: 24px;
-  font-weight: 650;
-  font-size: 14px;
-}
-.settings-safety dd {
-  margin: 8px 0 0;
+.settings-timeout > p,
+.timeout-help {
+  color: #627580;
   font-size: 13px;
-  line-height: 1.8;
+}
+.settings-timeout label {
+  display: block;
+  margin: 16px 0 8px;
+  font-weight: 600;
+}
+.timeout-unit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.timeout-unit input {
+  width: min(150px, 60%);
+  padding: 9px 11px;
+  border: 1px solid #e0e6e9;
+  border-radius: 6px;
+  font: inherit;
+}
+.timeout-unit select {
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.settings-rules {
+  display: grid;
+  gap: 16px;
+  border-block: 1px solid #e0e6e9;
+  padding: 22px 0;
+  margin-bottom: 20px;
+}
+.settings-rules > div {
+  display: flex;
+  gap: 15px;
+  align-items: flex-start;
+}
+.settings-rules p {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.settings-rules span {
   color: #627580;
 }
-.settings-safety > p:not(.eyebrow) {
-  font-size: 13px;
-  color: #627580;
+.settings-rules .navigation-icon {
+  color: #215a61;
+}
+.settings-timeout .refresh {
+  width: auto;
+  margin: 0;
+}
+.settings-timeout .timeout-current {
+  margin: 15px 0 0;
+  font-size: 11px;
 }
 .settings-sync {
   margin-top: 36px;
@@ -55,9 +96,6 @@
   font-weight: 650;
 }
 @media (max-width: 800px) {
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .settings-card {
     padding: 22px;
   }

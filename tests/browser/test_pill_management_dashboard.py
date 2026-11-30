@@ -32,7 +32,9 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     )
     page.get_by_role("button", name="Aggiungi pillola", exact=True).click()
     page.get_by_label("Nome della pillola", exact=True).fill("Pillola IPA")
-    page.get_by_label("MAC Bluetooth", exact=True).fill("aa-bb-cc-dd-ee-ff")
+    mac_field = page.get_by_label("MAC Bluetooth", exact=True)
+    expect(mac_field).to_have_css("min-height", "42px")
+    mac_field.fill("aa-bb-cc-dd-ee-ff")
     page.get_by_role("button", name="Registra pillola", exact=True).click()
     card = page.get_by_role("region", name="Pillola Pillola IPA", exact=True)
     expect(card).to_contain_text("Libera")
@@ -49,6 +51,7 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     card.get_by_role("link", name="Esplora letture", exact=True).click()
     expect(page).to_have_url(f"{str(api.base_url).rstrip('/')}/?page=diagnostics&pill={pill['id']}")
     expect(page.get_by_label("Pillola diagnostica", exact=True)).to_have_value(pill["id"])
+    expect(page.get_by_label("Anteprima densità: 1 lettura", exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="Velocità densità", exact=True)).to_contain_text("-2,5")
     expect(page.get_by_role("region", name="Accelerazione X", exact=True)).to_contain_text("-0,25")
     assert api.get("/api/fermentations/active").json()["fermentations"] == []
@@ -58,6 +61,10 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     ).json()["fermentation"]
     api.post(
         "/telemetry",
+        json=gateway_lettura(timestamp=datetime.now(UTC).timestamp(), specific_gravity=1045),
+    ).raise_for_status()
+    api.post(
+        "/telemetry",
         json=gateway_lettura(timestamp=datetime.now(UTC).timestamp(), specific_gravity=1040),
     ).raise_for_status()
     expect(card).to_contain_text("Birra precedente")
@@ -65,15 +72,18 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     expect(card.get_by_role("button", name="Rimuovi", exact=True)).to_be_disabled()
     card.get_by_role("link", name="Birra precedente", exact=True).click()
     expect(
-        page.get_by_role("heading", name="Dettaglio: Birra precedente", exact=True)
+        page.get_by_role("heading", name="Birra precedente", level=1, exact=True)
     ).to_be_visible()
     finish_fermentation(page)
     expect(
-        page.get_by_role("heading", name="Storico: Birra precedente", exact=True)
+        page.get_by_role("heading", name="Birra precedente", level=1, exact=True)
     ).to_be_visible()
     page.get_by_role("navigation", name="Navigazione principale").get_by_role(
         "link", name="Dispositivi", exact=True
     ).click()
+    card.get_by_role("link", name="Esplora letture", exact=True).click()
+    expect(page.get_by_label("Anteprima densità: 2 letture", exact=True)).to_be_visible()
+    page.get_by_role("link", name="Torna alle pillole", exact=True).click()
     card.get_by_role("button", name="Rinomina", exact=True).click()
     expect(page.get_by_label("MAC Bluetooth", exact=True)).to_have_attribute("readonly", "")
     page.get_by_label("Nome della pillola", exact=True).fill("Pillola rinominata")
@@ -87,9 +97,10 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     if directory := os.environ.get("HACKBREW_SCREENSHOT_DIR"):
         page.screenshot(path=Path(directory) / f"pill-registry-{width}.png", full_page=True)
     card.get_by_role("button", name="Rimuovi", exact=True).click()
-    confirmation = page.get_by_role("dialog", name="Rimuovi pillola", exact=True)
+    confirmation = page.get_by_role("group", name="Rimuovi pillola", exact=True)
     expect(confirmation).to_contain_text("Pillola rinominata")
-    expect(confirmation).to_contain_text("AA:BB:CC:DD:EE:FF")
+    expect(card).to_contain_text("AA:BB:CC:DD:EE:FF")
+    expect(page.get_by_role("dialog")).to_have_count(0)
     confirmation.get_by_role("button", name="Annulla", exact=True).click()
     expect(confirmation).not_to_be_visible()
     expect(card.get_by_role("button", name="Rimuovi", exact=True)).to_be_focused()
@@ -105,7 +116,7 @@ def test_register_diagnose_rename_and_confirm_removal_without_losing_history(
     assert historical["pill_mac"] == pill["mac"]
     page.goto(f"{str(api.base_url).rstrip('/')}/?fermentation={cycle['id']}")
     expect(
-        page.get_by_role("heading", name="Storico: Birra precedente", exact=True)
+        page.get_by_role("heading", name="Birra precedente", level=1, exact=True)
     ).to_be_visible()
     expect(page.get_by_role("region", name="Densità", exact=True)).to_contain_text("1.040")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -129,7 +140,7 @@ def test_late_assignment_conflict_preserves_editor_or_confirmation_and_allows_re
         action = editor.get_by_role("button", name="Salva nome", exact=True)
     else:
         card.get_by_role("button", name="Rimuovi", exact=True).click()
-        editor = page.get_by_role("dialog", name="Rimuovi pillola", exact=True)
+        editor = page.get_by_role("group", name="Rimuovi pillola", exact=True)
         action = editor.get_by_role("button", name="Conferma rimozione", exact=True)
     method = "PATCH" if operation == "rename" else "DELETE"
     competitors: list[str] = []
@@ -198,7 +209,7 @@ def test_failed_registry_change_keeps_input_and_can_be_retried(
         page.get_by_label("Nome della pillola", exact=True).fill("Nome conservato")
     else:
         card.get_by_role("button", name="Rimuovi", exact=True).click()
-        editor = page.get_by_role("dialog", name="Rimuovi pillola", exact=True)
+        editor = page.get_by_role("group", name="Rimuovi pillola", exact=True)
         action = editor.get_by_role("button", name="Conferma rimozione", exact=True)
     method = "PATCH" if operation == "rename" else "DELETE"
     failed = False

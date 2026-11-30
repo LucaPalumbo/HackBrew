@@ -35,7 +35,7 @@ def test_selected_history_recovers_automatically_after_a_failed_load_and_reconne
 
     expect(page.get_by_label("Collegamento live")).to_have_text("Collegamento live attivo")
     expect(
-        page.get_by_role("heading", name="Storico: Storico da recuperare", exact=True)
+        page.get_by_role("heading", name="Storico da recuperare", level=1, exact=True)
     ).to_be_visible()
     open_raw_readings(page)
     expect(

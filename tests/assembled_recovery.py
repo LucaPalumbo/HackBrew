@@ -287,12 +287,13 @@ def verify_assembled_recovery(
             view.page.get_by_role("tab", name="Andamento", exact=True).click()
             view.assert_preserved()
             evidence(view, "recupero")
+        close_raw_readings(mobile)
         expect(
-            mobile.get_by_role("heading", name="Storico: Lager integrata", exact=True)
+            mobile.get_by_role("heading", name="Lager integrata", level=1, exact=True)
         ).to_be_visible()
         close_raw_readings(desktop)
         desktop.get_by_role("button", name="Torna al live", exact=True).click()
-        expect(desktop.get_by_label("Intervallo visualizzato")).not_to_have_text(ipa.interval)
+        expect(ipa.end_handle).not_to_have_attribute("aria-valuenow", ipa.end)
         finish_fermentation(desktop)
         wait_regulation(api, system.cycles["ipa"], "stopped")
         assert all(

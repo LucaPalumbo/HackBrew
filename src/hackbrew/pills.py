@@ -9,6 +9,7 @@ from pymongo.client_session import ClientSession
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
+from hackbrew.history import cycle_at_reading
 from hackbrew.models import PillRegistration, PillRename
 from hackbrew.storage import database, registry_transaction
 
@@ -79,6 +80,35 @@ def pill_snapshots(db: Database[dict[str, Any]]) -> list[dict[str, Any]]:
 @router.get("")
 def list_pills(request: Request) -> dict[str, object]:
     return {"pills": registered_pills(database(request))}
+
+
+@router.get("/{identifier}/readings")
+def diagnostic_readings(identifier: str, request: Request) -> dict[str, object]:
+    db = database(request)
+    if db.pills.find_one({"_id": identifier, "archived": {"$ne": True}}) is None:
+        raise HTTPException(404, "Pillola non trovata.")
+    latest = db.latest_reading.find_one({"_id": identifier})
+    reading = latest.get("reading") if latest else None
+    if reading is None:
+        return {"readings": []}
+
+    cycle = cycle_at_reading(db, identifier, reading["timestamp"])
+    if cycle is None:
+        return {"readings": [reading]}
+
+    samples = list(
+        db.fermentation_readings.find(
+            {
+                "fermentation_id": cycle["_id"],
+                "pill_id": identifier,
+                "timestamp": {"$lte": reading["timestamp"]},
+            },
+            {"_id": 0, "fermentation_id": 0},
+        )
+        .sort([("timestamp", -1), ("_id", -1)])
+        .limit(200)
+    )
+    return {"readings": list(reversed(samples)) or [reading]}
 
 
 @router.post("", status_code=201)

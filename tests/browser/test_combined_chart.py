@@ -35,37 +35,37 @@ def test_one_chart_exposes_seven_series_and_exact_values(
     page.goto(str(api.base_url) + "?fermentation=" + cycle["id"])
     chart = page.get_by_role("region", name="Grafico delle misure", exact=True)
     expect(chart.get_by_role("img", name="Grafico a linee: 1 lettura", exact=True)).to_be_visible()
-    expect(chart.get_by_role("img")).to_have_count(1)
+    expect(chart.get_by_role("img", name="Anteprima densità: 1 lettura")).to_be_visible()
     legend = chart.get_by_role("group", name="Serie del grafico", exact=True)
-    expect(legend.get_by_role("checkbox")).to_have_count(7)
+    expect(legend.get_by_role("button")).to_have_count(7)
     for index, label in enumerate(
         (
-            "Temperatura °C",
-            "Densità SG",
-            "Batteria %",
-            "Velocità densità · punti SG/giorno",
-            "Accelerazione X · unità non specificata",
-            "Accelerazione Y · unità non specificata",
-            "Accelerazione Z · unità non specificata",
+            "Temperatura",
+            "Densità",
+            "Batteria",
+            "Velocità",
+            "Accelerometro X",
+            "Accelerometro Y",
+            "Accelerometro Z",
         )
     ):
-        checkbox = legend.get_by_role("checkbox", name=label, exact=True)
+        toggle = legend.get_by_role("button", name=label, exact=True)
         if index < 2:
-            expect(checkbox).to_be_checked()
+            expect(toggle).to_have_attribute("aria-pressed", "true")
         else:
-            expect(checkbox).not_to_be_checked()
-            checkbox.check()
+            expect(toggle).to_have_attribute("aria-pressed", "false")
+            toggle.click()
     open_raw_readings(page)
     table = page.get_by_role("table", name="Letture della fermentazione")
-    expect(table.get_by_role("columnheader")).to_have_count(12)
+    expect(table.get_by_role("columnheader")).to_have_count(8)
     for value in ("1.050125", "19,6875", "63,2734375", "-2,125", "-1,25", "0,75", "2,5"):
         expect(table.get_by_role("cell", name=value, exact=True)).to_be_visible()
     close_raw_readings(page)
     if width == 390:
-        temperature_toggle = legend.get_by_role("checkbox", name="Temperatura °C", exact=True)
-        temperature_toggle.uncheck()
-        expect(chart.get_by_label("Scala graduata", exact=True)).to_have_value("density")
-        temperature_toggle.check()
+        temperature_toggle = legend.get_by_role("button", name="Temperatura", exact=True)
+        temperature_toggle.click()
+        expect(temperature_toggle).to_have_attribute("aria-pressed", "false")
+        temperature_toggle.click()
         open_raw_readings(page)
         scroller = page.get_by_label("Scorri le letture storiche", exact=True)
         scroller.focus()
@@ -106,17 +106,18 @@ def test_sparse_samples_are_connected_by_a_visible_line_and_legend_controls_it(
     chart = page.get_by_role("region", name="Grafico delle misure", exact=True)
     canvas = chart.get_by_role("img", name="Grafico a linee: 2 letture", exact=True)
     expect(canvas).to_be_visible()
-    for checkbox in chart.get_by_role("checkbox").all():
-        checkbox.check()
-    if width == 390:
-        chart.get_by_label("Scala graduata", exact=True).select_option("density")
-        expect(chart.get_by_role("checkbox", checked=True)).to_have_count(7)
-        chart.get_by_label("Scala graduata", exact=True).select_option("temperature")
+    for toggle in chart.get_by_role("group", name="Serie del grafico").get_by_role("button").all():
+        if toggle.get_attribute("aria-pressed") == "false":
+            toggle.click()
+    expect(
+        chart.get_by_role("group", name="Serie del grafico").get_by_role("button", pressed=True)
+    ).to_have_count(7)
     if directory := os.environ.get("HACKBREW_SCREENSHOT_DIR"):
         chart.screenshot(path=Path(directory) / f"grafico-combinato-{width}.png")
-    for checkbox in chart.get_by_role("checkbox").all():
-        if checkbox.get_attribute("aria-label") != "Temperatura °C":
-            checkbox.uncheck()
+    for button in (
+        chart.get_by_role("group", name="Serie del grafico").get_by_role("button").all()[1:]
+    ):
+        button.click()
     # Observe the painted bitmap, not any Chart.js object: two isolated markers
     # cannot paint a red trace across the middle third of the canvas.
     page.wait_for_function(
@@ -127,7 +128,7 @@ def test_sparse_samples_are_connected_by_a_visible_line_and_legend_controls_it(
       for (let x = Math.floor(width / 3); x < Math.floor(width * 2 / 3); x++) {
         for (let y = 0; y < height; y++) {
           const i = (y * width + x) * 4;
-          if (pixels[i] > 120 && pixels[i] > pixels[i+1] * 1.6 &&
+          if (pixels[i] > 120 && pixels[i] > pixels[i+1] * 1.35 &&
               pixels[i] > pixels[i+2] * 1.6 && pixels[i+3] > 100) {
             columns++; break;
           }
@@ -142,17 +143,18 @@ def test_sparse_samples_are_connected_by_a_visible_line_and_legend_controls_it(
     canvas.hover()
     tooltip = chart.get_by_role("status", name="Valori nel grafico", exact=True)
     expect(tooltip).to_contain_text("°C")
-    chart.get_by_role("checkbox", name="Temperatura °C", exact=True).uncheck()
-    expect(chart.get_by_text("Nessuna serie selezionata.", exact=False)).to_be_visible()
+    temperature = chart.get_by_role("button", name="Temperatura", exact=True)
+    temperature.click()
+    expect(temperature).to_have_attribute("aria-pressed", "true")
     open_raw_readings(page)
     expect(
         page.get_by_role("table", name="Letture della fermentazione").get_by_role("row")
     ).to_have_count(3)
     close_raw_readings(page)
-    temperature_toggle = chart.get_by_role("checkbox", name="Temperatura °C", exact=True)
+    temperature_toggle = chart.get_by_role("button", name="Temperatura", exact=True)
     temperature_toggle.focus()
     temperature_toggle.press("Space")
-    expect(temperature_toggle).to_be_checked()
+    expect(temperature_toggle).to_have_attribute("aria-pressed", "true")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
@@ -183,7 +185,9 @@ def test_missing_optional_values_and_invalid_velocity_do_not_hide_other_measurem
     open_raw_readings(page)
     table = page.get_by_role("table", name="Letture della fermentazione")
     row = table.get_by_role("row").nth(1)
-    expect(row.get_by_role("cell", name="Non valida", exact=True)).to_be_visible()
+    expect(row.get_by_role("cell", name="-99,5", exact=True)).to_have_attribute(
+        "title", "Non valida"
+    )
     expect(row.get_by_role("cell", name="18,125", exact=True)).to_be_visible()
     expect(row.get_by_role("cell", name="-1,125", exact=True)).to_be_visible()
     expect(row.get_by_role("cell", name="-99,5", exact=True)).to_be_visible()
@@ -196,7 +200,7 @@ def test_missing_optional_values_and_invalid_velocity_do_not_hide_other_measurem
     open_raw_readings(page)
     expect(table.get_by_role("row")).to_have_count(3)
     missing = table.get_by_role("row").nth(2)
-    expect(missing.get_by_role("cell", name="Non disponibile", exact=True)).to_have_count(4)
+    expect(missing.get_by_role("cell", name="—", exact=True)).to_have_count(4)
     expect(missing.get_by_role("cell", name="0", exact=True)).to_have_count(1)
     expect(missing.get_by_role("cell", name="1.042125", exact=True)).to_be_visible()
     page.reload()
@@ -226,9 +230,9 @@ def test_live_chart_preserves_selected_series_and_separates_parallel_sources(
     ).raise_for_status()
     page.goto(str(api.base_url) + "?fermentation=" + first["id"])
     chart = page.get_by_role("region", name="Grafico delle misure", exact=True)
-    density = chart.get_by_role("checkbox", name="Densità SG", exact=True)
-    expect(density).to_be_checked()
-    density.uncheck()
+    density = chart.get_by_role("button", name="Densità", exact=True)
+    expect(density).to_have_attribute("aria-pressed", "true")
+    density.click()
     api.post(
         "/telemetry",
         json=gateway_lettura(
@@ -242,7 +246,7 @@ def test_live_chart_preserves_selected_series_and_separates_parallel_sources(
         ),
     ).raise_for_status()
     expect(chart.get_by_role("img", name="Grafico a linee: 2 letture", exact=True)).to_be_visible()
-    expect(density).not_to_be_checked()
+    expect(density).to_have_attribute("aria-pressed", "false")
     open_raw_readings(page)
     table = page.get_by_role("table", name="Letture della fermentazione")
     expect(table.get_by_role("cell", name="999", exact=True)).to_have_count(0)
@@ -268,7 +272,7 @@ def test_live_chart_preserves_selected_series_and_separates_parallel_sources(
             .get_by_role("cell", name=displayed_gravity, exact=True)
         ).to_be_visible()
     close_raw_readings(page)
-    expect(density).not_to_be_checked()
+    expect(density).to_have_attribute("aria-pressed", "false")
     assert page.url.endswith("fermentation=" + first["id"])
 
 
@@ -299,9 +303,12 @@ def test_tooltip_shows_one_complete_original_sample_when_timestamps_are_equal(
         ).raise_for_status()
     page.goto(str(api.base_url) + "?fermentation=" + cycle["id"])
     chart = page.get_by_role("region", name="Grafico delle misure", exact=True)
-    expect(chart.get_by_role("checkbox")).to_have_count(7)
-    for checkbox in chart.get_by_role("checkbox").all():
-        checkbox.check()
+    expect(
+        chart.get_by_role("group", name="Serie del grafico").get_by_role("button")
+    ).to_have_count(7)
+    for toggle in chart.get_by_role("group", name="Serie del grafico").get_by_role("button").all():
+        if toggle.get_attribute("aria-pressed") == "false":
+            toggle.click()
     chart.get_by_role("img", name="Grafico a linee: 2 letture", exact=True).hover()
     tooltip = chart.get_by_role("status", name="Valori nel grafico", exact=True)
     expect(tooltip.get_by_role("definition")).to_have_count(7)

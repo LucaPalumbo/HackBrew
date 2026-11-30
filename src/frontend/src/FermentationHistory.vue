@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import MeasurementChart from './MeasurementChart.vue'
 import RawReadings from './RawReadings.vue'
+import NavigationIcon from './NavigationIcon.vue'
 import ReadingSummary from './ReadingSummary.vue'
-import TimeNavigator from './TimeNavigator.vue'
 import FermentationControls from './FermentationControls.vue'
 import ThermalRegulationStatus from './ThermalRegulationStatus.vue'
 import ThermalSettings from './ThermalSettings.vue'
@@ -13,9 +13,9 @@ import {
   type Fermentation,
   type FermentationTab,
 } from './fermentations'
+import { loadFermentationReadings } from './fermentationReadings'
 import { capabilityNames } from './thermalDevices'
 import type { Reading } from './readings'
-import type { ChartContext } from './chartCurve'
 import { useLatestRequest } from './useLatestRequest'
 
 const props = defineProps<{
@@ -25,7 +25,11 @@ const props = defineProps<{
   live: boolean
   recoveryRevision: number
 }>()
-const emit = defineEmits<{ changed: []; tab: [tab: FermentationTab] }>()
+const emit = defineEmits<{
+  changed: []
+  tab: [tab: FermentationTab]
+  back: [page: 'home' | 'archive', event: MouseEvent]
+}>()
 const trendTab = ref<HTMLButtonElement>()
 const managementTab = ref<HTMLButtonElement>()
 function moveTab(event: KeyboardEvent) {
@@ -48,11 +52,9 @@ const notice = ref('')
 const detailSection = ref<HTMLElement | null>(null)
 const fermentation = ref<Fermentation | null>(null)
 const notFound = ref(false)
-const chartReadings = ref<Reading[]>([])
 const overviewReadings = ref<Reading[]>([])
-const chartContext = ref<ChartContext>({})
 const latestReading = ref<Reading | null>(null)
-const chartAvailable = ref(false)
+const chartAvailable = computed(() => overviewReadings.value.length > 0)
 const window = ref<[number, number] | null>(null)
 const domain = ref<[number, number] | null>(null)
 const following = ref(true)
@@ -64,48 +66,56 @@ function selectRange(start: number, end: number) {
   const left = Math.max(low, Math.min(start, high - width))
   window.value = [left, left + width]
   following.value = false
-  void load()
 }
 function preset(hours: number | null) {
   if (!domain.value) return
-  selectRange(
-    hours === null ? domain.value[0] : domain.value[1] - hours * 3600,
-    domain.value[1],
-  )
+  liveWidth = hours === null ? null : hours * 3600
+  followLatest()
 }
 function backToLive() {
   liveWidth = window.value ? window.value[1] - window.value[0] : null
+  followLatest()
+}
+function followLatest() {
+  if (!domain.value) return
+  const [first, last] = domain.value
+  window.value = [
+    liveWidth === null ? first : Math.max(first, last - liveWidth),
+    last,
+  ]
   following.value = true
-  void load()
 }
 const { loading, error, run, invalidate, refresh } = useLatestRequest(
   'Non è stato possibile recuperare lo storico. Riprova.',
 )
 const dates = new Intl.DateTimeFormat('it-IT', {
   dateStyle: 'medium',
-  timeStyle: 'medium',
 })
 let loadedId: string | null = null
 let loadedLive = props.live
-const rawButton = ref<HTMLButtonElement>()
+const backPage = computed(() =>
+  fermentation.value?.status === 'concluded' ? 'archive' : 'home',
+)
+let rawOpener: HTMLButtonElement | undefined
 const rawSession = ref<{
   identifier: string
   name: string
   range: [number, number]
-  bounds: [number, number]
+  readings: Reading[]
 } | null>(null)
-function openRaw() {
-  if (!props.identifier || !window.value || !domain.value) return
+function openRaw(event: MouseEvent) {
+  if (!props.identifier || !window.value || !chartAvailable.value) return
+  rawOpener = event.currentTarget as HTMLButtonElement
   rawSession.value = {
     identifier: props.identifier,
     name: fermentation.value?.name ?? 'Fermentazione',
     range: [...window.value],
-    bounds: [...domain.value],
+    readings: overviewReadings.value,
   }
 }
 function closeRaw() {
   rawSession.value = null
-  void nextTick(() => rawButton.value?.focus())
+  void nextTick(() => rawOpener?.focus())
 }
 
 async function load(background = false): Promise<boolean> {
@@ -133,41 +143,15 @@ async function load(background = false): Promise<boolean> {
         first + 0.001,
         detailPayload.latest_reading?.timestamp ?? first,
       )
-      const selected: [number, number] = following.value
-        ? [liveWidth === null ? first : Math.max(first, last - liveWidth), last]
-        : (window.value ?? [first, last])
-      const samples: Reading[] = []
-      let cursor: string | null = null
-      do {
-        const period = new URLSearchParams({
-          limit: '200',
-          from_timestamp: String(first),
-          to_timestamp: String(last),
-        })
-        if (cursor) period.set('before', cursor)
-        const response = await fetch(
-          `/api/fermentations/${encodeURIComponent(identifier)}/readings?${period}`,
-          options,
-        )
-        if (!response.ok) throw new Error('Period unavailable')
-        const page: { readings: Reading[]; next_before: string | null } =
-          await response.json()
-        samples.unshift(...page.readings)
-        cursor = page.next_before
-      } while (cursor)
-      const contextResponse = await fetch(
-        `/api/fermentations/${encodeURIComponent(identifier)}/chart-context?${new URLSearchParams({ from_timestamp: String(selected[0]), to_timestamp: String(selected[1]) })}`,
-        options,
+      const samples = await loadFermentationReadings(
+        identifier,
+        { to: detailPayload.latest_reading?.timestamp ?? last },
+        signal,
       )
-      if (!contextResponse.ok) throw new Error('Chart context unavailable')
-      const { context }: { context: ChartContext } =
-        await contextResponse.json()
       return {
-        context,
         missing: false as const,
         detailPayload,
         samples,
-        selected,
         bounds: [first, last] as [number, number],
       }
     },
@@ -177,18 +161,12 @@ async function load(background = false): Promise<boolean> {
         fermentation.value = null
         return
       }
-      const { detailPayload, samples, selected, bounds } = result
+      const { detailPayload, samples, bounds } = result
       fermentation.value = detailPayload.fermentation
       latestReading.value = detailPayload.latest_reading
       overviewReadings.value = samples
-      chartReadings.value = samples.filter(
-        (reading) =>
-          reading.timestamp >= selected[0] && reading.timestamp <= selected[1],
-      )
-      chartContext.value = result.context
-      chartAvailable.value = detailPayload.latest_reading !== null
-      window.value = selected
       domain.value = bounds
+      if (following.value || !window.value) followLatest()
     },
     background,
   )
@@ -224,10 +202,7 @@ watch(
       fermentation.value = null
       notFound.value = false
       latestReading.value = null
-      chartReadings.value = []
       overviewReadings.value = []
-      chartContext.value = {}
-      chartAvailable.value = false
       domain.value = null
       window.value = null
       following.value = true
@@ -257,30 +232,68 @@ watch(
     class="history-data fermentation-detail"
     aria-label="Dati della fermentazione"
   >
+    <a
+      class="detail-back"
+      :href="backPage === 'archive' ? '/?page=archive' : '/'"
+      @click="emit('back', backPage, $event)"
+    >
+      <NavigationIcon name="back" />
+      {{
+        backPage === 'archive'
+          ? 'Torna all’archivio'
+          : 'Tutte le fermentazioni attive'
+      }}
+    </a>
     <header class="detail-heading">
-      <p class="eyebrow">
-        Fermentazione
-        <span v-if="fermentation" class="detail-badge">{{
-          fermentation.status === 'active' ? 'In corso' : 'Conclusa'
-        }}</span>
-      </p>
-      <h1>
-        {{
-          notFound
-            ? 'Fermentazione non trovata'
-            : `${fermentation?.status === 'active' ? 'Dettaglio' : 'Storico'}: ${fermentation?.name ?? (error ? 'non disponibile' : 'caricamento…')}`
-        }}
-      </h1>
-      <p v-if="fermentation" class="description detail-period">
-        <time :datetime="fermentation.started_at">{{
-          dates.format(new Date(fermentation.started_at))
-        }}</time>
-        →
-        <time v-if="fermentation.ended_at" :datetime="fermentation.ended_at">{{
-          dates.format(new Date(fermentation.ended_at))
-        }}</time
-        ><span v-else>in corso</span>
-      </p>
+      <div>
+        <p class="eyebrow">
+          Fermentazione
+          <span
+            v-if="fermentation"
+            class="detail-badge"
+            :class="{
+              'status-warning': fermentation.regulation?.status === 'suspended',
+            }"
+            >{{
+              fermentation.status === 'concluded'
+                ? 'Conclusa'
+                : fermentation.regulation?.status === 'suspended'
+                  ? regulationNames.suspended
+                  : 'In corso'
+            }}</span
+          >
+        </p>
+        <h1>
+          {{
+            notFound
+              ? 'Fermentazione non trovata'
+              : (fermentation?.name ??
+                (error
+                  ? 'Fermentazione non disponibile'
+                  : 'Caricamento fermentazione…'))
+          }}
+        </h1>
+        <p v-if="fermentation" class="description detail-period">
+          <time :datetime="fermentation.started_at">{{
+            dates.format(new Date(fermentation.started_at))
+          }}</time>
+          →
+          <time
+            v-if="fermentation.ended_at"
+            :datetime="fermentation.ended_at"
+            >{{ dates.format(new Date(fermentation.ended_at)) }}</time
+          ><span v-else>in corso</span>
+        </p>
+      </div>
+      <button
+        v-if="fermentation"
+        type="button"
+        class="detail-raw-button"
+        :disabled="!window || !chartAvailable"
+        @click="openRaw"
+      >
+        <NavigationIcon name="download" />Dati grezzi e CSV
+      </button>
     </header>
     <p v-if="notFound">
       Questa fermentazione non esiste. Torna alla Home o consulta l’Archivio.
@@ -340,75 +353,40 @@ watch(
         tabindex="0"
         class="detail-trend"
       >
-        <div class="detail-chart-column">
+        <MeasurementChart
+          v-if="domain && window && chartAvailable"
+          :readings="overviewReadings"
+          :bounds="domain"
+          :range="window"
+          :following="following"
+          :concluded="fermentation.status === 'concluded'"
+          @range="selectRange"
+          @preset="preset"
+          @live="backToLive"
+          @raw="openRaw"
+        />
+        <section v-else class="detail-chart-column">
           <div class="detail-chart-heading">
             <p class="eyebrow">L'evoluzione della birra</p>
             <h2>Andamento</h2>
-            <button
-              ref="rawButton"
-              type="button"
-              class="text-button"
-              :disabled="!window || !domain"
-              @click="openRaw"
-            >
-              Dati grezzi
-            </button>
           </div>
-          <TimeNavigator
-            v-if="domain && window && chartAvailable"
-            :minimum="domain[0]"
-            :maximum="domain[1]"
-            :start="window[0]"
-            :end="window[1]"
-            :following="following"
-            :readings="overviewReadings"
-            @range="selectRange"
-            @preset="preset"
-            @live="backToLive"
-          />
-          <MeasurementChart
-            v-if="domain && window && chartAvailable"
-            :readings="chartReadings"
-            :context="chartContext"
-            :range="window"
-            @range="selectRange"
-          />
-          <section
-            v-else-if="fermentation.status === 'active' && !loading && !error"
-            class="empty"
-          >
-            <h2>In attesa della prima lettura della fermentazione</h2>
-            <p>Il grafico apparirà alla prima lettura.</p>
-          </section>
-          <p
-            v-if="
-              fermentation.status === 'concluded' &&
-              !chartAvailable &&
-              !loading &&
-              !error
-            "
-          >
-            Nessuna lettura registrata per questa fermentazione.
-          </p>
-          <p
-            v-if="
-              domain &&
-              !chartReadings.length &&
-              chartAvailable &&
-              !loading &&
-              !error
-            "
-            role="status"
-          >
-            Nessuna lettura nel periodo selezionato. Gli eventuali segmenti
-            collegano acquisizioni esterne all’intervallo.
-          </p>
-        </div>
+          <template v-if="!loading && !error">
+            <section v-if="fermentation.status === 'active'" class="empty">
+              <h2>In attesa della prima lettura della fermentazione</h2>
+              <p>Il grafico apparirà alla prima lettura.</p>
+            </section>
+            <p v-else>Nessuna lettura registrata per questa fermentazione.</p>
+          </template>
+        </section>
         <aside
           class="detail-last-reading"
           aria-label="Riepilogo della fermentazione"
         >
-          <ReadingSummary v-if="latestReading" :reading="latestReading" />
+          <ReadingSummary
+            v-if="latestReading"
+            :reading="latestReading"
+            :show-battery="fermentation.status === 'active'"
+          />
           <p v-else>Nessuna lettura registrata</p>
           <div class="detail-cycle-summary">
             <p>{{ fermentation.pill_name }} · {{ fermentation.pill_mac }}</p>
@@ -437,10 +415,28 @@ watch(
         class="detail-management"
       >
         <section
+          v-if="fermentation.control_mode === 'monitor_only'"
+          class="detail-regulation"
+        >
+          <p class="eyebrow">Controllo termico</p>
+          <h2>Regolazione</h2>
+          <p>Solo monitoraggio</p>
+          <p class="detail-info">
+            Solo monitoraggio: nessuna soglia o dispositivo termico richiesto.
+          </p>
+        </section>
+        <ThermalSettings
+          v-else
+          :key="fermentation.id"
+          :fermentation="fermentation"
+          @changed="settingsChanged"
+        />
+        <section
           class="detail-assignments"
           aria-label="Associazioni della fermentazione"
         >
-          <h2>Associazioni</h2>
+          <p class="eyebrow">Associazioni</p>
+          <h2>Equipaggiamento</h2>
           <p>Le associazioni sono quelle scelte all’avvio del ciclo.</p>
           <dl>
             <div>
@@ -465,16 +461,7 @@ watch(
               </dd>
             </div>
           </dl>
-          <p v-if="fermentation.control_mode === 'monitor_only'">
-            Solo monitoraggio: nessuna soglia o dispositivo termico richiesto.
-          </p>
         </section>
-        <ThermalSettings
-          v-if="fermentation.control_mode !== 'monitor_only'"
-          :key="fermentation.id"
-          :fermentation="fermentation"
-          @changed="settingsChanged"
-        />
         <FermentationControls
           v-if="fermentation.status === 'active'"
           :fermentation="fermentation"
@@ -494,7 +481,7 @@ watch(
         :identifier="rawSession.identifier"
         :fermentation-name="rawSession.name"
         :range="rawSession.range"
-        :bounds="rawSession.bounds"
+        :readings="rawSession.readings"
         @close="closeRaw"
       />
     </template>

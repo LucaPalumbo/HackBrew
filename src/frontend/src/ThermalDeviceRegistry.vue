@@ -1,10 +1,16 @@
 <script setup lang="ts">
+import NavigationIcon from './NavigationIcon.vue'
+import RegistryRemoval from './RegistryRemoval.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { capabilityNames, modeNames } from './thermalDevices'
 import type { Capability, ThermalDevice } from './thermalDevices'
 import { useLatestRequest } from './useLatestRequest'
 
-const emit = defineEmits<{ select: [identifier: string] }>()
+defineProps<{ showAdd: boolean; addTarget: HTMLElement | null }>()
+const emit = defineEmits<{
+  select: [identifier: string]
+  count: [total: number]
+}>()
 const devices = ref<ThermalDevice[]>([])
 const loaded = ref(false)
 const editor = ref(false)
@@ -18,12 +24,12 @@ const registrationError = ref('')
 const removalError = ref('')
 const notice = ref('')
 const removal = ref<ThermalDevice | null>(null)
-const confirmation = ref<HTMLDialogElement | null>(null)
 const nameField = ref<HTMLInputElement | null>(null)
 const addButton = ref<HTMLButtonElement | null>(null)
 const checkErrors = ref<Record<string, string>>({})
 const savedRevisions = new Map<string, number>()
 let trigger: HTMLButtonElement | null = null
+let removalTrigger: HTMLButtonElement | null = null
 let controller: AbortController | undefined
 const checks = new Set<AbortController>()
 let timer: ReturnType<typeof setInterval> | undefined
@@ -43,6 +49,13 @@ const removable = computed(() =>
     (device) => device.id === removal.value?.id && device.available,
   ),
 )
+// Keep the pending card in place if live data removes it before the request is acknowledged.
+const displayedDevices = computed(() => {
+  const pending = removal.value
+  if (pending && !devices.value.some((device) => device.id === pending.id))
+    return [...devices.value, pending]
+  return devices.value
+})
 const dates = new Intl.DateTimeFormat('it-IT', {
   dateStyle: 'medium',
   timeStyle: 'medium',
@@ -71,6 +84,7 @@ async function load(background = false) {
         }
       }
       devices.value = payload.devices
+      emit('count', devices.value.length)
       loaded.value = true
     },
     background,
@@ -83,6 +97,7 @@ function restoreFocus() {
 }
 function edit(device: ThermalDevice | null, event: MouseEvent) {
   if (saving.value) return
+  removal.value = null
   trigger = event.currentTarget as HTMLButtonElement
   edited.value = device
   name.value = device?.name ?? ''
@@ -100,17 +115,20 @@ function cancelEdit() {
 }
 function requestRemoval(device: ThermalDevice, event: MouseEvent) {
   if (saving.value) return
-  trigger = event.currentTarget as HTMLButtonElement
+  removalTrigger = event.currentTarget as HTMLButtonElement
   removal.value = device
   removalError.value = ''
   notice.value = ''
-  confirmation.value?.showModal()
 }
 function cancelRemoval() {
   if (saving.value) return
-  confirmation.value?.close()
   removal.value = null
-  restoreFocus()
+  void nextTick(() => {
+    const button = removalTrigger
+    const target =
+      button?.isConnected && !button.disabled ? button : addButton.value
+    target?.focus()
+  })
 }
 function follow(event: MouseEvent, identifier: string) {
   if (
@@ -125,12 +143,13 @@ function follow(event: MouseEvent, identifier: string) {
   emit('select', identifier)
 }
 async function submit(removing = false) {
-  if (saving.value || (removing && !removal.value)) return
+  if (saving.value || (removing && !removable.value)) return
   const failure = removing ? removalError : registrationError
   failure.value = ''
   notice.value = ''
   const identifier = removing ? removal.value?.id : edited.value?.id
   const chosenName = removing ? removal.value?.name : name.value.trim()
+  if (!removing) removal.value = null
   saving.value = true
   invalidate()
   controller = new AbortController()
@@ -173,11 +192,13 @@ async function submit(removing = false) {
       delete checkErrors.value[identifier]
     }
     if (removing) {
-      confirmation.value?.close()
       removal.value = null
     } else editor.value = false
     await load(true)
-    if (!disposed) restoreFocus()
+    if (!disposed) {
+      if (removing) void nextTick(() => addButton.value?.focus())
+      else restoreFocus()
+    }
   } catch {
     if (!signal.aborted)
       failure.value =
@@ -239,14 +260,7 @@ onUnmounted(() => {
 
 <template>
   <section class="thermal-registry" aria-label="Dispositivi termici">
-    <div class="pill-registry-heading">
-      <p>
-        {{
-          loaded
-            ? `${devices.length} ${devices.length === 1 ? 'dispositivo termico' : 'dispositivi termici'} nel registro`
-            : 'Il registro dei tuoi dispositivi termici'
-        }}
-      </p>
+    <Teleport v-if="showAdd && addTarget" :to="addTarget">
       <button
         ref="addButton"
         type="button"
@@ -254,10 +268,15 @@ onUnmounted(() => {
         :disabled="saving || loading"
         @click="edit(null, $event)"
       >
-        <span aria-hidden="true">＋ </span>Aggiungi dispositivo termico
+        <NavigationIcon name="plus" />Aggiungi dispositivo termico
       </button>
-    </div>
-    <button class="text-button" :disabled="loading || saving" @click="load()">
+    </Teleport>
+    <button
+      v-if="error"
+      class="text-button"
+      :disabled="loading || saving"
+      @click="load()"
+    >
       Aggiorna dispositivi termici
     </button>
     <p v-if="loading" role="status">Caricamento dispositivi termici…</p>
@@ -273,13 +292,15 @@ onUnmounted(() => {
     <div class="pill-registry-layout" :class="{ 'pill-with-editor': editor }">
       <div class="pill-card-list">
         <section
-          v-for="device in devices"
+          v-for="device in displayedDevices"
           :key="device.id"
           class="pill-card thermal-device"
           :aria-label="`Dispositivo termico ${device.name}`"
         >
           <header>
-            <span class="pill-symbol" aria-hidden="true">⌁</span>
+            <span class="pill-symbol" aria-hidden="true"
+              ><NavigationIcon name="devices"
+            /></span>
             <div>
               <h2>{{ device.name }}</h2>
               <p>{{ capabilityNames[device.capability] }}</p>
@@ -367,7 +388,21 @@ onUnmounted(() => {
           <p v-if="checkErrors[device.id]" class="error" role="alert">
             {{ checkErrors[device.id] }}
           </p>
-          <footer>
+          <RegistryRemoval
+            v-if="removal?.id === device.id"
+            label="Rimuovi dispositivo termico"
+            :name="device.name"
+            :saving="saving"
+            :unavailable="
+              removable
+                ? undefined
+                : 'Il dispositivo non è più disponibile. Attendi lo spegnimento confermato.'
+            "
+            :error="removalError"
+            @confirm="submit(true)"
+            @cancel="cancelRemoval"
+          />
+          <footer v-show="removal?.id !== device.id">
             <button
               class="text-button"
               :disabled="loading || saving || checking.includes(device.id)"
@@ -396,7 +431,7 @@ onUnmounted(() => {
           </footer>
         </section>
         <section
-          v-if="loaded && !loading && !error && !devices.length"
+          v-if="loaded && !loading && !error && !displayedDevices.length"
           class="pill-empty"
         >
           <h2>Nessun dispositivo termico registrato.</h2>
@@ -420,16 +455,16 @@ onUnmounted(() => {
             {{ edited ? 'Modifica dispositivo' : 'Registra un dispositivo' }}
           </h2>
           <button
-            class="text-button"
+            class="pill-editor-close"
             type="button"
             aria-label="Chiudi editor dispositivo termico"
             :disabled="saving"
             @click="cancelEdit"
           >
-            ×
+            <NavigationIcon name="close" />
           </button>
         </header>
-        <form class="fermentation-form" @submit.prevent="submit()">
+        <form @submit.prevent="submit()">
           <div>
             <label for="thermal-name">Nome del dispositivo termico</label
             ><input
@@ -470,7 +505,7 @@ onUnmounted(() => {
               spellcheck="false"
             />
           </div>
-          <p class="metric-caption">
+          <p>
             Usa l’indirizzo HTTP(S) raggiungibile dal server, senza credenziali.
             Il salvataggio e la verifica non accendono il dispositivo. Cambiando
             indirizzo occorre verificare il nuovo collegamento.
@@ -507,38 +542,5 @@ onUnmounted(() => {
         </form>
       </section>
     </div>
-    <dialog
-      ref="confirmation"
-      class="end-confirmation"
-      aria-labelledby="thermal-removal-title"
-      @cancel.prevent="cancelRemoval"
-    >
-      <h2 id="thermal-removal-title">Rimuovi dispositivo termico</h2>
-      <p>
-        Rimuovere “{{ removal?.name }}” dal registro? Le fermentazioni e i
-        riferimenti storici saranno conservati.
-      </p>
-      <p v-if="!removable" class="error">
-        Il dispositivo non è più disponibile. Attendi lo spegnimento confermato.
-      </p>
-      <p v-if="removalError" class="error" role="alert">{{ removalError }}</p>
-      <div class="pill-editor-actions">
-        <button
-          type="button"
-          class="text-button"
-          :disabled="saving"
-          @click="cancelRemoval"
-        >
-          Annulla</button
-        ><button
-          type="button"
-          class="refresh"
-          :disabled="saving || !removable"
-          @click="submit(true)"
-        >
-          {{ saving ? 'Operazione in corso…' : 'Rimuovi dispositivo' }}
-        </button>
-      </div>
-    </dialog>
   </section>
 </template>

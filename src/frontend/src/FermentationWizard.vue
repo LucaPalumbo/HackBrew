@@ -30,7 +30,7 @@ const modeRoles: Record<ControlMode, Role[]> = {
   combined: ['combined'],
 }
 const step = ref(1)
-const titles = ['Nome e pillola', 'Regolazione', 'Riepilogo']
+const titles = ['Quale birra stai preparando?', 'Regolazione', 'Riepilogo']
 const heading = ref<HTMLElement | null>(null)
 const name = ref('')
 const pillId = ref('')
@@ -234,7 +234,7 @@ async function start() {
         :class="{ 'wizard-step-done': step > index + 1 }"
       >
         <span aria-hidden="true">{{ step > index + 1 ? '✓' : index + 1 }}</span
-        >{{ title }}
+        >{{ index === 0 ? 'Birra e pillola' : title }}
       </li>
     </ol>
     <form
@@ -252,7 +252,7 @@ async function start() {
             v-model="name"
             required
             autocomplete="off"
-            placeholder="Es. Prima IPA"
+            placeholder="Es. West Coast IPA"
             :disabled="saving || loading"
           />
         </div>
@@ -466,7 +466,7 @@ async function start() {
             saving || loading || (step === 1 && !availablePills.length)
           "
         >
-          Avanti
+          Continua
         </button>
         <button
           v-else
@@ -483,12 +483,11 @@ async function start() {
 
 <style scoped>
 .fermentation-wizard {
-  max-width: 840px;
-  margin: 0 auto;
+  max-width: 680px;
 }
 .wizard-steps {
   display: flex;
-  gap: 20px;
+  gap: 30px;
   list-style: none;
   padding: 0;
   margin: 0 0 28px;
@@ -499,7 +498,6 @@ async function start() {
   gap: 9px;
   color: #74828b;
   font-size: 12px;
-  flex: 1;
 }
 .wizard-steps li > span {
   display: grid;
@@ -517,12 +515,12 @@ async function start() {
 }
 .wizard-steps [aria-current] > span,
 .wizard-steps .wizard-step-done > span {
-  background: #215a61;
+  background: #e9f3f1;
   border-color: #215a61;
-  color: white;
+  color: #215a61;
 }
 .wizard-panel {
-  padding: 32px;
+  padding: 34px;
   background: white;
   border: 1px solid #e0e6e9;
   border-radius: 10px;
@@ -612,6 +610,7 @@ async function start() {
     margin-bottom: 22px;
   }
   .wizard-steps li {
+    flex: 1;
     flex-direction: column;
     gap: 8px;
     text-align: center;

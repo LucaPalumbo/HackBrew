@@ -15,6 +15,10 @@ const dates = new Intl.DateTimeFormat('it-IT', {
   dateStyle: 'medium',
   timeStyle: 'short',
 })
+const periods = new Intl.DateTimeFormat('it-IT', {
+  day: 'numeric',
+  month: 'short',
+})
 const temperatures = new Intl.NumberFormat('it-IT', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -36,10 +40,19 @@ const temperatures = new Intl.NumberFormat('it-IT', {
     <div class="home-card-top">
       <span class="card-beer-symbol" aria-hidden="true"
         ><NavigationIcon name="beer" /></span
-      ><span class="home-card-status">{{
-        fermentation.status === 'active' ? 'In corso' : 'Conclusa'
-      }}</span
-      ><span class="card-open-arrow" aria-hidden="true">→</span>
+      ><span
+        class="home-card-status"
+        :class="{
+          'status-warning': fermentation.regulation?.status === 'suspended',
+        }"
+        >{{
+          fermentation.status === 'concluded'
+            ? 'Conclusa'
+            : fermentation.regulation?.status === 'suspended'
+              ? regulationNames.suspended
+              : 'In fermentazione'
+        }}</span
+      ><span class="card-open-arrow"><NavigationIcon name="arrow" /></span>
     </div>
     <span class="eyebrow">{{
       fermentation.status === 'active'
@@ -48,11 +61,20 @@ const temperatures = new Intl.NumberFormat('it-IT', {
     }}</span>
     <h2>{{ fermentation.name }}</h2>
     <div class="home-card-period">
-      <time :datetime="fermentation.started_at"
-        >Avvio · {{ dates.format(new Date(fermentation.started_at)) }}</time
-      ><time v-if="fermentation.ended_at" :datetime="fermentation.ended_at"
-        >Termine · {{ dates.format(new Date(fermentation.ended_at)) }}</time
+      <time
+        :datetime="fermentation.started_at"
+        :title="dates.format(new Date(fermentation.started_at))"
+        >{{ periods.format(new Date(fermentation.started_at)) }}</time
       >
+      <template v-if="fermentation.ended_at">
+        —
+        <time
+          :datetime="fermentation.ended_at"
+          :title="dates.format(new Date(fermentation.ended_at))"
+          >{{ periods.format(new Date(fermentation.ended_at)) }}</time
+        >
+      </template>
+      <template v-else> → in corso</template>
     </div>
     <div v-if="fermentation.latest_reading" class="home-card-values">
       <div>
@@ -104,7 +126,11 @@ const temperatures = new Intl.NumberFormat('it-IT', {
       <span>{{
         fermentation.regulation
           ? regulationNames[fermentation.regulation.status]
-          : controlModeNames[fermentation.control_mode]
+          : fermentation.status === 'concluded'
+            ? 'Visualizza il riepilogo'
+            : fermentation.control_mode === 'monitor_only'
+              ? 'Solo monitoraggio · nessuna regolazione'
+              : controlModeNames[fermentation.control_mode]
       }}</span
       ><span v-if="fermentation.control_mode !== 'monitor_only'"
         >Fascia {{ fermentation.temperature_min }}–{{
@@ -113,9 +139,7 @@ const temperatures = new Intl.NumberFormat('it-IT', {
         °C<template v-if="fermentation.regulation?.actual_mode === null">
           · Effettivo: sconosciuto</template
         ></span
-      ><span class="home-card-open"
-        >Apri <span aria-hidden="true">→</span></span
-      >
+      ><span class="home-card-open">Apri <NavigationIcon name="arrow" /></span>
     </div>
   </button>
 </template>

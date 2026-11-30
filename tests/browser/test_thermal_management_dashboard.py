@@ -42,7 +42,9 @@ def test_manage_device_and_keep_historic_identity(
         expect(card.get_by_role("button", name="Modifica", exact=True)).to_be_enabled()
         card.get_by_role("button", name="Modifica", exact=True).click()
         editor = page.get_by_role("region", name="Modifica dispositivo termico", exact=True)
-        expect(editor.get_by_label("Funzioni del dispositivo", exact=True)).to_be_disabled()
+        capability = editor.get_by_label("Funzioni del dispositivo", exact=True)
+        expect(capability).to_be_disabled()
+        expect(capability).to_have_css("min-height", "42px")
         editor.get_by_label("Nome del dispositivo termico", exact=True).fill("Fascia nuova")
         editor.get_by_label("Indirizzo HTTP", exact=True).fill("http://thermal-heating:1")
         if directory := os.environ.get("HACKBREW_SCREENSHOT_DIR"):
@@ -55,11 +57,12 @@ def test_manage_device_and_keep_historic_identity(
         page.reload()
         expect(current).to_contain_text("http://thermal-heating:1")
         current.get_by_role("button", name="Rimuovi", exact=True).click()
-        dialog = page.get_by_role("dialog", name="Rimuovi dispositivo termico", exact=True)
-        dialog.get_by_role("button", name="Annulla", exact=True).click()
+        confirmation = current.get_by_role("group", name="Rimuovi dispositivo termico", exact=True)
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        confirmation.get_by_role("button", name="Annulla", exact=True).click()
         expect(current.get_by_role("button", name="Rimuovi", exact=True)).to_be_focused()
         current.get_by_role("button", name="Rimuovi", exact=True).click()
-        dialog.get_by_role("button", name="Rimuovi dispositivo", exact=True).click()
+        confirmation.get_by_role("button", name="Conferma rimozione", exact=True).click()
         expect(current).to_have_count(0)
         expect(page.get_by_role("status", name="Esito registro termico")).to_contain_text("rimosso")
         page.goto(f"{api.base_url}?fermentation={cycle['id']}&tab=management")
@@ -85,7 +88,7 @@ def test_late_reservation_preserves_the_draft_and_allows_retry_after_off(
         card = page.get_by_role("region", name=f"Dispositivo termico {device['name']}", exact=True)
         card.get_by_role("button", name="Rimuovi" if remove else "Modifica", exact=True).click()
         surface = page.get_by_role(
-            "dialog" if remove else "region",
+            "group" if remove else "region",
             name="Rimuovi dispositivo termico" if remove else "Modifica dispositivo termico",
             exact=True,
         )
@@ -103,7 +106,7 @@ def test_late_reservation_preserves_the_draft_and_allows_retry_after_off(
         url = f"**/api/thermal-devices/{device['id']}"
         page.route(url, reserve)
         button = surface.get_by_role(
-            "button", name="Rimuovi dispositivo" if remove else "Salva modifiche", exact=True
+            "button", name="Conferma rimozione" if remove else "Salva modifiche", exact=True
         )
         button.click()
         expect(surface.get_by_role("alert")).to_contain_text("riservato")
@@ -145,7 +148,7 @@ def test_failed_mutations_keep_the_form_and_never_show_success(
             ).click()
         removing = action == "remove"
         surface = page.get_by_role(
-            "dialog" if removing else "region",
+            "group" if removing else "region",
             name="Rimuovi dispositivo termico"
             if removing
             else "Registrazione dispositivo termico"
@@ -172,7 +175,7 @@ def test_failed_mutations_keep_the_form_and_never_show_success(
             name={
                 "register": "Registra dispositivo termico",
                 "edit": "Salva modifiche",
-                "remove": "Rimuovi dispositivo",
+                "remove": "Conferma rimozione",
             }[action],
             exact=True,
         )
@@ -201,7 +204,7 @@ def test_mutation_waits_for_ack_guards_repeated_submit_and_survives_navigation(
         page.goto(f"{api.base_url}?page=devices&tab=thermal")
         page.get_by_role("button", name="Rimuovi" if remove else "Modifica", exact=True).click()
         surface = page.get_by_role(
-            "dialog" if remove else "region",
+            "group" if remove else "region",
             name="Rimuovi dispositivo termico" if remove else "Modifica dispositivo termico",
             exact=True,
         )
@@ -217,16 +220,14 @@ def test_mutation_waits_for_ack_guards_repeated_submit_and_survives_navigation(
 
         page.route(f"**/api/thermal-devices/{device['id']}", hold)
         surface.get_by_role(
-            "button", name="Rimuovi dispositivo" if remove else "Salva modifiche", exact=True
+            "button", name="Conferma rimozione" if remove else "Salva modifiche", exact=True
         ).click()
         expect(surface.get_by_role("button", name="Annulla", exact=True)).to_be_disabled()
         expect(page.get_by_role("status", name="Esito registro termico")).to_have_count(0)
         if not remove:
             surface.locator("form").dispatch_event("submit")
         else:
-            surface.get_by_role("button", name="Operazione in corso…", exact=True).dispatch_event(
-                "click"
-            )
+            surface.get_by_role("button", name="Rimozione…", exact=True).dispatch_event("click")
         assert len(pending) == 1
         if leave:
             page.goto(f"{api.base_url}?page=home")

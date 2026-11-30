@@ -43,7 +43,7 @@ const pageNames: Record<Page, string> = {
   settings: 'Impostazioni',
   new: 'Nuova fermentazione',
   diagnostics: 'Diagnostica delle pillole',
-  detail: 'Dettaglio fermentazione',
+  detail: 'Fermentazione',
 }
 function requestedPage(): Page {
   const query = new URLSearchParams(window.location.search)
@@ -59,6 +59,8 @@ function requestedDeviceTab(): DeviceTab {
     : 'pills'
 }
 const deviceTab = ref<DeviceTab>(requestedDeviceTab())
+const thermalCount = ref<number | null>(null)
+const registryAction = ref<HTMLElement | null>(null)
 function selectDeviceTab(tab: DeviceTab) {
   if (tab === deviceTab.value) return
   const url = new URL(window.location.href)
@@ -100,7 +102,10 @@ const main = ref<HTMLElement>()
 const operationNotice = ref('')
 const activeNavigation = computed(() =>
   page.value === 'detail'
-    ? 'home'
+    ? hasSnapshot.value &&
+      !activeFermentations.value.some((cycle) => cycle.id === selectedId.value)
+      ? 'archive'
+      : 'home'
     : page.value === 'diagnostics'
       ? 'devices'
       : page.value,
@@ -147,10 +152,8 @@ const diagnosticPillId = ref(
 function selectDiagnostic(identifier: string) {
   navigate('diagnostics', identifier)
 }
-const diagnosticReading = computed(
-  () =>
-    pills.value.find((pill) => pill.id === diagnosticPillId.value)?.reading ??
-    null,
+const diagnosticPill = computed(() =>
+  pills.value.find((pill) => pill.id === diagnosticPillId.value),
 )
 const activeFermentations = ref<FermentationSummary[]>([])
 const selectedId = ref(
@@ -168,14 +171,11 @@ function restoreSelection() {
   selectedId.value =
     new URLSearchParams(window.location.search).get('fermentation') || null
 }
-const reading = diagnosticReading
+const reading = computed(() => diagnosticPill.value?.reading ?? null)
 const isLoading = ref(false)
 const hasSnapshot = ref(false)
 const diagnosticMissing = computed(
-  () =>
-    hasSnapshot.value &&
-    !!diagnosticPillId.value &&
-    !pills.value.some((pill) => pill.id === diagnosticPillId.value),
+  () => hasSnapshot.value && !!diagnosticPillId.value && !diagnosticPill.value,
 )
 const error = ref('')
 const connection = ref<'connecting' | 'live' | 'reconnecting'>('connecting')
@@ -333,11 +333,8 @@ onUnmounted(() => {
         href="/?page=new"
         :aria-current="page === 'new' ? 'page' : undefined"
         @click="follow($event, 'new')"
-        ><span aria-hidden="true">＋</span>Nuova fermentazione</a
+        ><NavigationIcon name="plus" />Nuova fermentazione</a
       >
-      <div class="sidebar-footer">
-        HackBrew<small>Il tuo spazio per fare buona birra.</small>
-      </div>
     </aside>
     <div class="app-content">
       <header class="app-topbar">
@@ -368,26 +365,22 @@ onUnmounted(() => {
           @select="selectFermentation"
           @retry="loadLatest"
         />
-        <template v-else-if="page === 'archive'"
-          ><div class="page-heading">
-            <p class="eyebrow">Tutte le tue birre</p>
-            <h1>Archivio</h1>
-            <p class="description">
-              Ritrova le tue fermentazioni e aprine il dettaglio.
-            </p>
-          </div>
-          <FermentationArchive
-            :recovery-revision="recoveryRevision"
-            :revision="historyRevision"
-            @select="selectFermentation"
-        /></template>
+        <FermentationArchive
+          v-else-if="page === 'archive'"
+          :recovery-revision="recoveryRevision"
+          :revision="historyRevision"
+          @select="selectFermentation"
+        />
         <template v-else-if="page === 'devices'">
-          <div class="page-heading">
-            <p class="eyebrow">Il tuo equipaggiamento</p>
-            <h1>Dispositivi</h1>
-            <p class="description">
-              Pillole e controllo termico, ciascuno al proprio posto.
-            </p>
+          <div class="page-heading page-heading-with-action">
+            <div>
+              <p class="eyebrow">Il tuo equipaggiamento</p>
+              <h1>Dispositivi</h1>
+              <p class="description">
+                Pillole e controllo termico, ciascuno al proprio posto.
+              </p>
+            </div>
+            <div id="registry-action" ref="registryAction"></div>
           </div>
           <div
             class="device-tabs"
@@ -407,6 +400,12 @@ onUnmounted(() => {
               @keydown="deviceTabKey($event, index)"
             >
               {{ tab === 'pills' ? 'Pillole' : 'Dispositivi termici' }}
+              <span
+                v-if="tab === 'pills' ? hasSnapshot : thermalCount !== null"
+                class="tab-count"
+                aria-hidden="true"
+                >{{ tab === 'pills' ? pills.length : thermalCount }}</span
+              >
             </button>
           </div>
           <div
@@ -416,6 +415,8 @@ onUnmounted(() => {
             aria-labelledby="device-tab-pills"
           >
             <PillRegistry
+              :add-target="registryAction"
+              :show-add="deviceTab === 'pills'"
               :pills="pills"
               :ready="hasSnapshot"
               :active="activeFermentations"
@@ -439,7 +440,12 @@ onUnmounted(() => {
             role="tabpanel"
             aria-labelledby="device-tab-thermal"
           >
-            <ThermalDeviceRegistry @select="selectFermentation" />
+            <ThermalDeviceRegistry
+              :add-target="registryAction"
+              :show-add="deviceTab === 'thermal'"
+              @count="thermalCount = $event"
+              @select="selectFermentation"
+            />
           </div>
         </template>
         <SettingsPage v-else-if="page === 'settings'" />
@@ -448,7 +454,7 @@ onUnmounted(() => {
             <p class="eyebrow">Un nuovo inizio</p>
             <h1>Nuova fermentazione</h1>
             <p class="description">
-              Scegli la pillola e la regolazione della tua prossima birra.
+              Prepara tutto, poi lascia che la birra faccia il suo corso.
             </p>
           </div>
           <p v-if="error" role="alert" class="error">
@@ -467,13 +473,7 @@ onUnmounted(() => {
           />
           <p v-else role="status">Caricamento dispositivi…</p></template
         >
-        <template v-else-if="page === 'detail'"
-          ><div class="detail-navigation">
-            <a href="/" @click="follow($event, 'home')">← Home</a
-            ><a href="/?page=archive" @click="follow($event, 'archive')"
-              >Archivio →</a
-            >
-          </div>
+        <template v-else-if="page === 'detail'">
           <p
             v-if="operationNotice"
             class="operation-notice"
@@ -490,52 +490,28 @@ onUnmounted(() => {
             :live="false"
             @changed="historyChanged"
             @tab="selectDetailTab"
+            @back="(target, event) => follow(event, target)"
         /></template>
-        <template v-else-if="page === 'diagnostics'"
-          ><div class="page-heading">
-            <p class="eyebrow">Misure e comunicazione</p>
-            <h1>Diagnostica delle pillole</h1>
+        <template v-else-if="page === 'diagnostics'">
+          <a
+            class="detail-back"
+            href="/?page=devices"
+            @click="follow($event, 'devices')"
+          >
+            <NavigationIcon name="back" />Torna alle pillole
+          </a>
+          <div class="page-heading">
+            <p class="eyebrow">
+              {{ diagnosticPill?.available ? 'Pillola libera' : 'Pillola' }} ·
+              Diagnostica
+            </p>
+            <h1>
+              {{ diagnosticPill?.name ?? 'Diagnostica delle pillole' }}
+            </h1>
             <p class="description">
-              L’ultima lettura di ogni pillola, anche senza una fermentazione.
+              Ultime letture ricevute, anche senza una fermentazione associata.
             </p>
           </div>
-          <button
-            class="refresh"
-            type="button"
-            :disabled="isLoading"
-            @click="loadLatest"
-          >
-            {{ isLoading ? 'Aggiornamento…' : 'Aggiorna lettura' }}
-          </button>
-          <div v-if="pills.length" class="diagnostic-selection">
-            <label for="diagnostic-pill">Pillola diagnostica</label
-            ><select
-              id="diagnostic-pill"
-              v-model="diagnosticPillId"
-              @change="selectDiagnostic(diagnosticPillId)"
-            >
-              <option
-                v-if="diagnosticMissing"
-                :value="diagnosticPillId"
-                disabled
-              >
-                Pillola non disponibile
-              </option>
-              <option v-for="pill in pills" :key="pill.id" :value="pill.id">
-                {{ pill.name }} · {{ pill.mac }}
-              </option>
-            </select>
-          </div>
-          <p
-            class="data-status"
-            :class="{
-              stale: dataStatus === 'Timeout di comunicazione superato',
-            }"
-            role="status"
-            aria-label="Stato dei dati"
-          >
-            {{ dataStatus }}
-          </p>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <section v-if="diagnosticMissing" class="empty">
             <h2>Pillola non disponibile</h2>
@@ -548,8 +524,10 @@ onUnmounted(() => {
             >
           </section>
           <PillDiagnostics
-            v-else-if="reading"
-            :pill="pills.find((pill) => pill.id === diagnosticPillId)!"
+            v-else-if="diagnosticPill && reading"
+            :key="diagnosticPill.id"
+            :pill="diagnosticPill"
+            :revision="historyRevision"
           />
           <section v-else-if="hasSnapshot && !error" class="empty">
             <h2>In attesa della prima lettura</h2>
@@ -559,8 +537,47 @@ onUnmounted(() => {
             <a href="/?page=devices" @click="follow($event, 'devices')"
               >Gestisci dispositivi</a
             >
-          </section></template
-        >
+          </section>
+          <div class="diagnostic-controls">
+            <button
+              class="refresh"
+              type="button"
+              :disabled="isLoading"
+              @click="loadLatest"
+            >
+              {{ isLoading ? 'Aggiornamento…' : 'Aggiorna lettura' }}
+            </button>
+            <div v-if="pills.length" class="diagnostic-selection">
+              <label for="diagnostic-pill">Pillola diagnostica</label
+              ><select
+                id="diagnostic-pill"
+                v-model="diagnosticPillId"
+                @change="selectDiagnostic(diagnosticPillId)"
+              >
+                <option
+                  v-if="diagnosticMissing"
+                  :value="diagnosticPillId"
+                  disabled
+                >
+                  Pillola non disponibile
+                </option>
+                <option v-for="pill in pills" :key="pill.id" :value="pill.id">
+                  {{ pill.name }} · {{ pill.mac }}
+                </option>
+              </select>
+            </div>
+            <p
+              class="data-status"
+              :class="{
+                stale: dataStatus === 'Timeout di comunicazione superato',
+              }"
+              role="status"
+              aria-label="Stato dei dati"
+            >
+              {{ dataStatus }}
+            </p>
+          </div>
+        </template>
       </main>
     </div>
   </div>

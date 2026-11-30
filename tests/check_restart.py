@@ -1,6 +1,7 @@
 """Verify public state across an externally managed application restart."""
 
 import argparse
+import csv
 import json
 import os
 import sys
@@ -241,7 +242,7 @@ def verify(api: httpx.Client, expected: dict[str, Any]) -> None:
         page.goto(str(api.base_url) + "?page=archive")
         page.get_by_role("button", name="Apri Persistenza conclusa").click()
         expect(
-            page.get_by_role("heading", name="Storico: Persistenza conclusa", exact=True)
+            page.get_by_role("heading", name="Persistenza conclusa", level=1, exact=True)
         ).to_be_visible()
         expect(page.get_by_role("img", name="Grafico a linee: 1 lettura")).to_be_visible()
         open_raw_readings(page)
@@ -249,11 +250,19 @@ def verify(api: httpx.Client, expected: dict[str, Any]) -> None:
         expect(table.get_by_role("cell", name="1.040125", exact=True)).to_be_visible()
         expect(table.get_by_role("cell", name="63,2734375", exact=True)).to_be_visible()
         page.reload()
-        open_raw_readings(page)
+        dialog = open_raw_readings(page)
         expect(
-            page.get_by_role("heading", name="Storico: Persistenza conclusa", exact=True)
+            page.get_by_role("heading", name="Persistenza conclusa", level=1, exact=True)
         ).to_be_visible()
         expect(table.get_by_role("cell", name="1.040125", exact=True)).to_be_visible()
+        with page.expect_download() as download:
+            dialog.get_by_role("button", name="Scarica CSV", exact=True).click()
+        with download.value.path().open(newline="", encoding="utf-8") as stream:
+            (row,) = csv.DictReader(stream)
+        persisted = expected["concluded_readings"][0]
+        assert float(row["timestamp"]) == persisted["timestamp"]
+        assert float(row["specific_gravity"]) == persisted["specific_gravity"]
+        assert row["pill_id"] == persisted["pill_id"]
         browser.close()
 
     assert api.post(f"/api/fermentations/{expected['active']['id']}/end").status_code == 200

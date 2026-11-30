@@ -11,6 +11,8 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [identifier: string | null] }>()
 const entries = ref<FermentationSummary[]>([])
 const query = new URLSearchParams(window.location.search)
+const total = ref<number | null>(null)
+const sort = ref(query.get('sort') === 'name' ? 'name' : 'newest')
 const search = ref(query.get('q') ?? '')
 const appliedSearch = ref(search.value)
 const initialOffset = Number(query.get('offset') ?? 0)
@@ -30,6 +32,7 @@ async function load(target = 0, background = false) {
       const query = new URLSearchParams({
         q: appliedSearch.value,
         status: 'concluded',
+        sort: sort.value,
         limit: '20',
         offset: String(target),
       })
@@ -41,16 +44,20 @@ async function load(target = 0, background = false) {
       const payload: {
         fermentations: FermentationSummary[]
         next_offset: number | null
+        total: number
       } = await response.json()
       return payload
     },
     (payload) => {
       entries.value = payload.fermentations
+      total.value = payload.total
       nextOffset.value = payload.next_offset
       offset.value = target
       const url = new URL(window.location.href)
       if (appliedSearch.value) url.searchParams.set('q', appliedSearch.value)
       else url.searchParams.delete('q')
+      if (sort.value === 'name') url.searchParams.set('sort', 'name')
+      else url.searchParams.delete('sort')
       if (target) url.searchParams.set('offset', String(target))
       else url.searchParams.delete('offset')
       window.history.replaceState(window.history.state, '', url)
@@ -74,20 +81,37 @@ watch(
 </script>
 
 <template>
+  <div class="page-heading page-heading-with-action">
+    <div>
+      <p class="eyebrow">Tutte le tue birre</p>
+      <h1>Archivio</h1>
+      <p class="description">
+        Fermentazioni concluse, con i loro dati e la loro storia.
+      </p>
+    </div>
+    <span v-if="total !== null" class="archive-total"
+      >{{ total }} {{ total === 1 ? 'fermentazione' : 'fermentazioni' }}</span
+    >
+  </div>
   <section class="archive" aria-label="Fermentazioni">
-    <h2>Fermentazioni concluse</h2>
-    <form class="archive-search" @submit.prevent="searchByName">
-      <label for="history-search">Cerca per nome</label>
-      <input
-        id="history-search"
-        v-model="search"
-        type="search"
-        maxlength="200"
-        placeholder="Nome della fermentazione"
-      />
-      <button class="text-button" type="submit" :disabled="loading">
-        Cerca fermentazioni
-      </button>
+    <form class="archive-tools" @submit.prevent="searchByName">
+      <label>
+        Cerca fermentazione
+        <input
+          v-model="search"
+          type="search"
+          maxlength="200"
+          placeholder="Cerca per nome…"
+          @input="searchByName"
+        />
+      </label>
+      <label>
+        Ordina per
+        <select v-model="sort" @change="searchByName">
+          <option value="newest">Più recenti</option>
+          <option value="name">Nome A–Z</option>
+        </select>
+      </label>
     </form>
     <p v-if="error" class="error" role="alert">
       {{ error }}
