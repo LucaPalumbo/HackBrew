@@ -10,6 +10,7 @@ from playwright.sync_api import Page, expect
 from tests.bridge_process import BridgeProcess, advertisement_fixture
 from tests.bridge_proxy import BridgeProxy
 from tests.browser.navigation import open_raw_readings
+from tests.csv_export import assert_csv_matches
 from tests.heating import wait_regulation
 from tests.settings import wait_for_sync
 from tests.thermal import observed_actuator, thermal_simulator
@@ -183,13 +184,23 @@ class FrozenHistory:
         )
         self.end_handle.press("ArrowRight")
         expect(page.get_by_role("button", name="Torna al live", exact=True)).to_be_visible()
-        self.battery = page.get_by_role("button", name="Batteria", exact=True, include_hidden=True)
+        self.battery = page.get_by_role("button", name="Batteria", exact=True)
         self.battery.click()
         expect(page.get_by_text("Caricamento storico…", exact=True)).to_have_count(0)
         self.interval = page.get_by_label("Intervallo visualizzato").inner_text()
         end = self.end_handle.get_attribute("aria-valuenow")
         assert end is not None
         self.end = end
+        start = page.get_by_role(
+            "slider", name="Inizio intervallo", exact=True, include_hidden=True
+        ).get_attribute("aria-valuenow")
+        assert start is not None
+        response = system.api.get(
+            f"/api/fermentations/{system.cycles[key]['id']}/readings",
+            params={"from_timestamp": start, "to_timestamp": end},
+        )
+        response.raise_for_status()
+        self.expected_readings = response.json()["readings"]
         open_raw_readings(page)
         self.table = page.get_by_role("table", name="Letture della fermentazione")
         expect(self.table.get_by_role("row")).to_have_count(4 if key == "ipa" else 2)
@@ -223,3 +234,4 @@ class FrozenHistory:
         )
         expect(self.page.get_by_text("Caricamento storico…", exact=True)).to_have_count(0)
         self.assert_preserved()
+        assert_csv_matches(self.page, self.expected_readings)

@@ -29,7 +29,9 @@ def test_monitoring_wizard_preserves_choices_and_starts_only_from_review(
     api.post("/telemetry", json=gateway_lettura()).raise_for_status()
     page.set_viewport_size({"width": width, "height": 1000})
     page.goto(f"{api.base_url}?page=new")
-    expect(page.get_by_role("heading", name="Quale birra stai preparando?", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("heading", name="Quale birra stai preparando?", exact=True)
+    ).to_be_visible()
     expect(page.get_by_label("Modalità della fermentazione", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Avvia fermentazione", exact=True)).to_have_count(0)
     page.get_by_label("Nome della fermentazione", exact=True).fill("IPA guidata")

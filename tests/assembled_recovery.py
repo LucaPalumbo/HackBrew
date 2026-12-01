@@ -11,7 +11,13 @@ import httpx
 from playwright.sync_api import Browser, Page, expect
 
 from tests.assembled_system import AssembledSystem, FrozenHistory
-from tests.browser.navigation import close_raw_readings, finish_fermentation, show_management
+from tests.browser.navigation import (
+    close_raw_readings,
+    finish_fermentation,
+    open_raw_readings,
+    show_management,
+)
+from tests.csv_export import assert_csv_matches
 from tests.database import reset_test_database
 from tests.heating import wait_regulation
 from tests.heating_recovery import wait_device
@@ -302,8 +308,37 @@ def verify_assembled_recovery(
         )
         assert system.cycle("monitor")["status"] == "active"
         assert len(api.get("/api/fermentations/active").json()["fermentations"]) == 1
+        # Registry changes after service recreation must preserve historical identity.
+        for path, name in (
+            (f"/api/pills/{system.pills['ipa']['id']}", "Pillola dopo recupero"),
+            (f"/api/thermal-devices/{system.devices['heating']['id']}", "Fascia dopo recupero"),
+        ):
+            api.patch(path, json={"name": name}).raise_for_status()
+            assert api.delete(path).status_code == 204
+        assert system.pills["ipa"]["id"] not in {
+            pill["id"] for pill in api.get("/api/bridge/pills").json()["pills"]
+        }
+        for page, key in ((desktop, "ipa"), (mobile, "lager")):
+            expected_readings = system.readings(key)
+            page.get_by_role("navigation", name="Navigazione principale").get_by_role(
+                "link", name="Archivio", exact=True
+            ).click()
+            page.get_by_role(
+                "button", name=f"Apri {system.cycles[key]['name']}", exact=False
+            ).click()
+            page.reload()
+            show_management(page)
+            assignments = page.get_by_role("region", name="Associazioni della fermentazione")
+            expect(assignments).to_contain_text(system.cycles[key]["pill_name"])
+            for device in system.cycles[key]["devices"]:
+                expect(assignments).to_contain_text(device["name"])
+            page.get_by_role("tab", name="Andamento", exact=True).click()
+            dialog = open_raw_readings(page)
+            dialog.get_by_role("combobox", name="Periodo").select_option("all")
+            assert_csv_matches(page, expected_readings)
+            close_raw_readings(page)
     print(
         "Assembled recovery: real bridge, independent cycles, frozen views, "
-        "MongoDB failure, watchdogs, settings history and terminal OFF recovered.",
+        "MongoDB failure, watchdogs, settings history, terminal OFF and archived CSV recovered.",
         flush=True,
     )

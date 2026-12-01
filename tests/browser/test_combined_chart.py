@@ -143,9 +143,9 @@ def test_sparse_samples_are_connected_by_a_visible_line_and_legend_controls_it(
     canvas.hover()
     tooltip = chart.get_by_role("status", name="Valori nel grafico", exact=True)
     expect(tooltip).to_contain_text("°C")
-    temperature = chart.get_by_role("button", name="Temperatura", exact=True)
-    temperature.click()
-    expect(temperature).to_have_attribute("aria-pressed", "true")
+    temperature_toggle = chart.get_by_role("button", name="Temperatura", exact=True)
+    temperature_toggle.click()
+    expect(temperature_toggle).to_have_attribute("aria-pressed", "true")
     open_raw_readings(page)
     expect(
         page.get_by_role("table", name="Letture della fermentazione").get_by_role("row")

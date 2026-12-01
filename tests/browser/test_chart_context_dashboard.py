@@ -11,7 +11,7 @@ from tests.payloads import fermentation_payload, gateway_lettura
 
 
 def trace_bounds(canvas: Locator, color: list[int]) -> list[int]:
-    return canvas.evaluate(
+    dimensions: list[int] = canvas.evaluate(
         """(canvas, color) => {
           const {width, height} = canvas;
           const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
@@ -28,6 +28,7 @@ def trace_bounds(canvas: Locator, color: list[int]) -> list[int]:
         }""",
         color,
     )
+    return dimensions
 
 
 @pytest.mark.parametrize("width", [1440, 390])
