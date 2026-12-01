@@ -1,5 +1,7 @@
 # Verifica e dimostrazione del sistema completo
 
+La [matrice di accettazione della console A](issue-31-acceptance.md) collega i criteri della #31 alle prove automatiche esistenti e al percorso completo dall'interfaccia.
+
 ## Prova automatica riproducibile
 
 Dalla checkout di HackBrew, configura l'accesso alla sorgente del bridge come nella [guida](../integrations/rapt-gateway.md#verifica-automatica-delle-due-repository). La sorgente remota è fissata al commit `de4cd6395b67b97f154fe0ed6f5cd8fa82a35e90`; una checkout locale dello stesso commit evita credenziali durante il build. Servono Docker e Compose, senza Python, Node, MongoDB o hardware installati sul computer ospite.
@@ -19,6 +21,9 @@ Dalla checkout di HackBrew, configura l'accesso alla sorgente del bridge come ne
 
 # Solo le riconnessioni di rete su desktop e telefono.
 ./scripts/hackbrew test tests/browser/test_assembled_monitoring.py
+
+# Registro, creazione guidata, letture parallele, OFF, rimozione e Archivio/CSV.
+./scripts/hackbrew test tests/browser/test_console_journey.py
 ```
 
 `test-recovery assembled` è una dimostrazione eseguibile: parte da un database di test vuoto, registra quattro pillole (una resta libera), tre dispositivi e tre fermentazioni. IPA usa riscaldamento e raffreddamento separati, Lager un dispositivo combinato, Solo letture rimane in solo monitoraggio. Un unico processo del **vero bridge** sincronizza il registro e riceve advertisement BLE deterministici al proprio confine hardware; parser, trasporto HTTP, applicazione e MongoDB sono reali.
@@ -33,7 +38,8 @@ La sequenza verifica:
 6. Si salva il termine della Lager mentre manca la conferma fisica del combinato. La prenotazione resta bloccata. Una nuova revisione del timeout rimane in attesa per quel dispositivo.
 7. Il coordinatore arresta il server mentre IPA è ancora in riscaldamento. La prova osserva ON dopo l'arresto, quindi OFF autonomo; ricrea applicazione e MongoDB sullo stesso volume. Stato concluso, OFF pendente, revisioni richieste/applicate, fascia e cronologia sono recuperati.
 8. Un vecchio ON viene rifiutato. Nuove misure non riaprono la Lager; Solo letture rimane in monitoraggio. IPA riprende e cambia funzione solo dopo la conferma OFF del riscaldatore. Il ritorno delle conferme libera il combinato e completa la sincronizzazione del timeout.
-9. **Torna al live** riprende il grafico IPA. Il termine dal browser conferma lo spegnimento dei suoi dispositivi, lasciando indipendente la fermentazione in solo monitoraggio.
+9. Dopo ogni riconnessione, il CSV della finestra congelata conserva tutti i valori delle letture originali. **Torna al live** riprende il grafico IPA. Il termine dal browser conferma lo spegnimento dei suoi dispositivi, lasciando indipendente la fermentazione in solo monitoraggio.
+10. Dopo il recupero si rinominano e rimuovono una pillola e un dispositivo liberi. I due cicli regolati vengono riaperti dall'Archivio e ricaricati. Il download CSV dell'intera fermentazione conserva tutte le letture e tutti i campi originali dopo la ricreazione dei servizi.
 
 I timeout sono durate reali brevi configurate attraverso l'API, con margine per il coordinamento Docker. Non vengono introdotti controlli dell'orologio o endpoint di guasto nell'applicazione. Il coordinatore comunica con il driver di prova tramite file nel container degli strumenti e ferma soltanto servizi del progetto `hackbrew-tests-*` della singola esecuzione. Reset e pulizia sono limitati al database `hackbrew_test` e al relativo volume temporaneo; non usano il progetto o il volume applicativo dell'utente.
 
@@ -80,6 +86,8 @@ Apri **http://localhost:8090**. Il progetto dimostrativo ha rete e volume propri
 8. Nella scheda **Gestione** premi **Termina fermentazione** e poi **Conferma termine**. Il ciclo rimane concluso dopo reload o riavvio; lo spegnimento non confermato rimane visibile e trattiene la prenotazione. Non viene riaperto dall'arrivo di nuove letture.
 9. Torna a **Dispositivi → Pillole** e rinomina la pillola libera: il MAC resta in sola lettura. Prova **Rimuovi → Annulla**, poi conferma una rimozione. La pillola scompare dal registro operativo e dal bridge; il ciclo concluso resta consultabile in Archivio con nome e MAC storici. Una successiva registrazione esplicita dello stesso MAC recupera la stessa identità.
 10. Nella scheda **Dispositivi termici**, attendi la conferma OFF prima di usare **Modifica**. Rinomina il dispositivo o cambia indirizzo: quest'ultimo deve tornare **Non verificato**, senza conferme del collegamento precedente. Prova **Rimuovi → Annulla**, poi conferma. In Archivio il ciclo conserva nome, funzioni e indirizzo scelti all'avvio; l'indirizzo rimosso può essere registrato come nuovo dispositivo.
+
+11. In **Archivio**, riapri la fermentazione conclusa e scegli **Dati grezzi e CSV**. Esamina il periodo del grafico oppure **Intera fermentazione**, scarica il CSV e verifica che contenga tutte le letture, anche oltre la pagina visibile, con identità e valori storici conservati dopo rimozioni e riavvio.
 
 Per arrestare la dimostrazione, nella stessa shell usa `./scripts/hackbrew down`; il volume viene conservato. Le variabili esportate valgono per questa shell: una nuova shell senza queste variabili torna al progetto e alle porte abituali.
 

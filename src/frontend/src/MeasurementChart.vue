@@ -508,7 +508,7 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="bounds" class="p-overview-label">
       <span>{{ overviewLabel ?? 'Densità · intera fermentazione' }}</span>
-      ><span>Trascina la finestra o i bordi</span>
+      <span>Trascina la finestra o i bordi</span>
     </div>
     <div
       v-if="bounds"
