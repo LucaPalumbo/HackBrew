@@ -1,0 +1,101 @@
+name: Dev CI and deployment
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hackbrew-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      MONGODB_DATABASE: hackbrew_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deployment Compose
+        run: docker compose -f compose.coolify.yaml config --quiet
+      - name: Validate CasaOS discovery Compose
+        run: |
+          mkdir -p "$RUNNER_TEMP/hackbrew-casaos"
+          cp compose.coolify.yaml "$RUNNER_TEMP/hackbrew-casaos/docker-compose.yaml"
+          cp casaos.compose.yaml "$RUNNER_TEMP/hackbrew-casaos/casaos.compose.yaml"
+          docker compose -f "$RUNNER_TEMP/hackbrew-casaos/casaos.compose.yaml" config --format json > "$RUNNER_TEMP/hackbrew-casaos/config.json"
+          python - "$RUNNER_TEMP/hackbrew-casaos/config.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              config = json.load(f)
+          assert set(config['services']) == {'app', 'mongo'}
+          assert config['x-casaos']['main'] == 'app'
+          assert config['x-casaos']['port_map'] == '25003'
+          PY
+      - name: Lint
+        run: ./scripts/hackbrew lint
+      - name: Typecheck
+        run: ./scripts/hackbrew typecheck
+      - name: Start isolated API test services
+        run: >-
+          docker compose -p hackbrew-ci -f compose.test.yaml -f compose.coolify.yaml
+          up -d --build --wait app thermal-heating thermal-heating-secondary thermal-cooling thermal-both
+      - name: Test API with MongoDB and simulated thermal devices
+        run: >-
+          docker compose -p hackbrew-ci -f compose.test.yaml -f compose.coolify.yaml run --rm --build api-tests
+          pytest tests/integration --ignore=tests/integration/test_bridge.py
+          --ignore=tests/integration/test_pill_management.py
+      - name: Remove isolated test services
+        if: always()
+        run: docker compose -p hackbrew-ci -f compose.test.yaml -f compose.coolify.yaml down --volumes --remove-orphans
+
+  deploy:
+    if: github.ref == 'refs/heads/dev' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that the tested commit is still the tip of dev
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.sha }}
+        run: |
+          current_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/dev" --jq .sha)
+          if [ "$current_sha" = "$TESTED_SHA" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'deploy=false' >> "$GITHUB_OUTPUT"
+            echo 'A newer dev commit exists; its workflow will handle deployment.'
+          fi
+      - name: Request deployment in Coolify
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          COOLIFY_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_HACKBREW_DEPLOY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_HACKBREW_TOKEN }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          if [ -z "$COOLIFY_DEPLOY_WEBHOOK" ] || [ -z "$COOLIFY_TOKEN" ] || [ -z "$CF_ACCESS_CLIENT_ID" ] || [ -z "$CF_ACCESS_CLIENT_SECRET" ]; then
+            echo 'The Coolify or Cloudflare Access deployment secrets are missing.' >&2
+            exit 1
+          fi
+          case "$COOLIFY_DEPLOY_WEBHOOK" in
+            https://*) ;;
+            *) echo 'The deploy webhook must use HTTPS.' >&2; exit 1 ;;
+          esac
+          status=$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            --output /tmp/hackbrew-deploy-response.json --write-out '%{http_code}' \
+            --request POST "$COOLIFY_DEPLOY_WEBHOOK" \
+            --header "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+            --header "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+            --header "Authorization: Bearer $COOLIFY_TOKEN")
+          if [ "$status" != 200 ]; then
+            echo "Deployment request failed (HTTP $status)." >&2
+            exit 1
+          fi
+          python -c 'import json; d=json.load(open("/tmp/hackbrew-deploy-response.json")); assert d.get("deployments"), "No deployment was queued"'
