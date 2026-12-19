@@ -1,0 +1,12 @@
+# CasaOS reads this metadata wrapper; Coolify writes docker-compose.yaml.
+include:
+  - docker-compose.yaml
+x-casaos:
+  main: app
+  title:
+    en_us: HackBrew Dev
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/homebrew.png
+  scheme: http
+  port_map: "25003"
+  index: /
+  is_uncontrolled: true

@@ -39,6 +39,48 @@ Apri **Nuova fermentazione** e segui i tre passaggi:
 
 Screenshot dalla suite browser: [riepilogo desktop](docs/screenshots/creation-wizard-desktop.png) e [nome e pillola su telefono](docs/screenshots/creation-wizard-mobile.png).
 
+## Deploy di sviluppo su Zima e Coolify
+
+La branch `dev` è destinata all'istanza di sviluppo. `compose.coolify.yaml`
+definisce l'applicazione e un database dedicato, con la porta HTTP `25003`
+(configurabile con `HACKBREW_PORT`). Il database non pubblica porte sull'host
+e usa un volume persistente del solo progetto: non usare `down --volumes` per
+un normale deploy o riavvio.
+
+Il processore dello Zima non supporta AVX: questa configurazione usa l'immagine
+ufficiale MongoDB 4.4.22, l'ultima serie compatibile con quel processore. MongoDB
+4.4 è fuori supporto: il database resta nella rete Docker privata e il suo
+aggiornamento richiede una piattaforma o una distribuzione compatibile. Il
+Compose locale ordinario continua a usare MongoDB 8. La compatibilità della
+versione Zima viene verificata nei test della pipeline.
+
+In Coolify creare un'applicazione Docker Compose dal repository pubblico,
+branch `dev`, file `/compose.coolify.yaml`, e abilitare **Preserve repository
+during deployment**. Assegnare al servizio `app` il dominio desiderato e la
+porta interna 8000. Se Cloudflare Tunnel inoltra HTTP al proxy e termina HTTPS
+sul bordo Cloudflare, disabilitare il redirect HTTP→HTTPS in Coolify e il
+certificate resolver dell'app. Il collegamento pubblico va protetto secondo la
+modalità di accesso scelta: l'applicazione può inviare comandi ai dispositivi
+termici e non aggiunge una schermata di login propria.
+
+Per la scheda CasaOS impostare in Coolify la variabile runtime `COMPOSE_FILE`
+al percorso assoluto di `casaos.compose.yaml` nella directory preservata
+dell'applicazione. Il file include `docker-compose.yaml` generato da Coolify e
+aggiunge soltanto i metadati della scheda. Se si cambia `HACKBREW_PORT`,
+aggiornare anche `port_map` nel wrapper.
+
+Il workflow `.github/workflows/dev.yml` esegue lint, typecheck e test API con
+MongoDB 4.4 isolato e simulatori termici, poi invoca il webhook Coolify dopo un
+push su `dev`. Configurare i segreti GitHub `COOLIFY_HACKBREW_DEPLOY_WEBHOOK`,
+`COOLIFY_HACKBREW_TOKEN`, `CF_ACCESS_CLIENT_ID` e `CF_ACCESS_CLIENT_SECRET`;
+il token Coolify deve poter distribuire solo questa risorsa. Una richiesta
+accettata accoda il deploy, non ne verifica la conclusione: controllare lo
+stato in Coolify. La pipeline verifica la punta di `dev` prima del webhook,
+ma un push concorrente prima del checkout può ancora cambiare la revisione
+distribuita. La suite completa con browser e bridge privato resta separata e
+richiede l'accesso alla repository del bridge descritta più avanti.
+
+
 ## Requisiti e avvio
 
 Servono Docker Engine e Docker Compose. Node, Python, MongoDB e i browser di test vengono gestiti nei container. I comandi seguenti usano una shell POSIX.

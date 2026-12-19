@@ -1,0 +1,42 @@
+# Zima has no AVX: MongoDB 4.4 is the last official release that runs on it.
+# It is out of upstream support; keep the database private and plan an upgrade.
+services:
+  app:
+    build:
+      context: .
+      target: runtime
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/?replicaSet=hackbrew
+      MONGODB_DATABASE: ${MONGODB_DATABASE:-hackbrew}
+    ports:
+      - "${HACKBREW_PORT:-25003}:8000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:4.4.22@sha256:dcef38a5b82ca7e1293055ededc22d38fb27fffb526523c70a4cbd864182c310
+    command: ["mongod", "--replSet", "hackbrew", "--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongo
+        - --quiet
+        - --eval
+        - "var status = db.adminCommand({replSetGetStatus: 1}); if (!status.ok) { if (status.code !== 94) throw new Error(status.errmsg); var result = rs.initiate({_id: 'hackbrew', members: [{_id: 0, host: 'mongo:27017'}]}); if (!result.ok && result.code !== 23) throw new Error(result.errmsg); } quit(db.isMaster().ismaster ? 0 : 1);"
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
