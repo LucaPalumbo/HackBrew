@@ -5,7 +5,7 @@ x-casaos:
   main: app
   title:
     en_us: HackBrew Dev
-  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/homebrew.png
+  icon: https://hackbrew.palumbolab.xyz/hackbrew-icon.png
   scheme: http
   port_map: "25003"
   index: /
